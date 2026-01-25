@@ -1,16 +1,168 @@
 import type { Express } from "express";
 import { createServer, type Server } from "http";
 import { storage } from "./storage";
+import { createOrderFormSchema, SIZES } from "@shared/schema";
+import { z } from "zod";
 
 export async function registerRoutes(
   httpServer: Server,
   app: Express
 ): Promise<Server> {
-  // put application routes here
-  // prefix all routes with /api
+  // Seed data on startup
+  await storage.seedData();
 
-  // use storage to perform CRUD operations on the storage interface
-  // e.g. storage.insertUser(user) or storage.getUserByUsername(username)
+  // Dashboard metrics
+  app.get("/api/dashboard", async (req, res) => {
+    try {
+      const metrics = await storage.getDashboardMetrics();
+      res.json(metrics);
+    } catch (error) {
+      console.error("Error fetching dashboard metrics:", error);
+      res.status(500).json({ message: "Failed to fetch dashboard metrics" });
+    }
+  });
+
+  // Hoodie Variants
+  app.get("/api/hoodie-variants", async (req, res) => {
+    try {
+      const variants = await storage.getHoodieVariants();
+      res.json(variants);
+    } catch (error) {
+      console.error("Error fetching variants:", error);
+      res.status(500).json({ message: "Failed to fetch hoodie variants" });
+    }
+  });
+
+  // Inventory
+  app.get("/api/inventory", async (req, res) => {
+    try {
+      const inventory = await storage.getInventory();
+      res.json(inventory);
+    } catch (error) {
+      console.error("Error fetching inventory:", error);
+      res.status(500).json({ message: "Failed to fetch inventory" });
+    }
+  });
+
+  app.patch("/api/inventory/:id", async (req, res) => {
+    try {
+      const id = parseInt(req.params.id, 10);
+      const { quantityInStock } = req.body;
+
+      if (typeof quantityInStock !== "number" || quantityInStock < 0) {
+        return res.status(400).json({ message: "Invalid quantity" });
+      }
+
+      const updated = await storage.updateInventoryQuantity(id, quantityInStock);
+      if (!updated) {
+        return res.status(404).json({ message: "Inventory item not found" });
+      }
+
+      res.json(updated);
+    } catch (error) {
+      console.error("Error updating inventory:", error);
+      res.status(500).json({ message: "Failed to update inventory" });
+    }
+  });
+
+  // Closers
+  app.get("/api/closers", async (req, res) => {
+    try {
+      const closers = await storage.getClosers();
+      res.json(closers);
+    } catch (error) {
+      console.error("Error fetching closers:", error);
+      res.status(500).json({ message: "Failed to fetch closers" });
+    }
+  });
+
+  // Orders
+  app.get("/api/orders", async (req, res) => {
+    try {
+      const orders = await storage.getOrders();
+      res.json(orders);
+    } catch (error) {
+      console.error("Error fetching orders:", error);
+      res.status(500).json({ message: "Failed to fetch orders" });
+    }
+  });
+
+  app.post("/api/orders", async (req, res) => {
+    try {
+      // Validate request body
+      const parseResult = createOrderFormSchema.safeParse(req.body);
+      if (!parseResult.success) {
+        return res.status(400).json({
+          message: "Invalid order data",
+          errors: parseResult.error.flatten(),
+        });
+      }
+
+      const data = parseResult.data;
+
+      // Aggregate items by (variantId, size) to handle duplicate entries
+      // Use nested Map for safety (no string parsing issues)
+      const aggregatedItems = new Map<number, Map<string, {
+        hoodieVariantId: number;
+        size: string;
+        quantity: number;
+        isEmbroidered: boolean;
+      }>>();
+
+      for (const item of data.items) {
+        if (!aggregatedItems.has(item.hoodieVariantId)) {
+          aggregatedItems.set(item.hoodieVariantId, new Map());
+        }
+        const variantMap = aggregatedItems.get(item.hoodieVariantId)!;
+        const existing = variantMap.get(item.size);
+        if (existing) {
+          existing.quantity += item.quantity;
+        } else {
+          variantMap.set(item.size, { ...item });
+        }
+      }
+
+      // Validate stock availability against aggregated totals
+      const stockErrors: string[] = [];
+      for (const [variantId, sizeMap] of aggregatedItems) {
+        for (const [size, item] of sizeMap) {
+          const inventoryItem = await storage.getInventoryItem(
+            item.hoodieVariantId,
+            item.size
+          );
+          const available = inventoryItem?.quantityInStock || 0;
+
+          if (item.quantity > available) {
+            const variant = await storage.getHoodieVariant(item.hoodieVariantId);
+            stockErrors.push(
+              `Not enough stock for ${variant?.name || "Unknown"}, size ${item.size}. Available: ${available}, requested: ${item.quantity}`
+            );
+          }
+        }
+      }
+
+      if (stockErrors.length > 0) {
+        return res.status(400).json({
+          message: stockErrors.join("; "),
+        });
+      }
+
+      // Create order with transaction
+      const result = await storage.createOrderWithTransaction({
+        title: data.title,
+        totalAmountQar: data.totalAmountQar,
+        orderDate: new Date(data.orderDate),
+        notes: data.notes || null,
+        items: data.items,
+        closerIds: data.closerIds,
+      });
+
+      res.status(201).json(result);
+    } catch (error) {
+      console.error("Error creating order:", error);
+      res.status(500).json({ message: "Failed to create order" });
+    }
+  });
 
   return httpServer;
 }
