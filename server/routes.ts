@@ -193,10 +193,12 @@ export async function registerRoutes(
         customerName: data.customerName,
         contactInfo: data.contactInfo || null,
         estimatedQuantity: data.estimatedQuantity || null,
-        estimatedValue: data.estimatedValue || null,
         status: data.status,
         notes: data.notes || null,
-        followUpDate: data.followUpDate ? new Date(data.followUpDate) : null,
+        followUpDate: new Date(data.followUpDate),
+        manufacturerType: data.manufacturerType,
+        manufacturerName: data.manufacturerName || null,
+        manufacturerPricePerPiece: data.manufacturerPricePerPiece || null,
         closerIds: data.closerIds,
       });
 
@@ -216,10 +218,12 @@ export async function registerRoutes(
         customerName: data.customerName,
         contactInfo: data.contactInfo,
         estimatedQuantity: data.estimatedQuantity,
-        estimatedValue: data.estimatedValue,
         status: data.status,
         notes: data.notes,
         followUpDate: data.followUpDate ? new Date(data.followUpDate) : undefined,
+        manufacturerType: data.manufacturerType,
+        manufacturerName: data.manufacturerName,
+        manufacturerPricePerPiece: data.manufacturerPricePerPiece,
         closerIds: data.closerIds,
       });
 

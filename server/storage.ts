@@ -83,10 +83,12 @@ export interface IStorage {
     customerName: string;
     contactInfo: string | null;
     estimatedQuantity: number | null;
-    estimatedValue: string | null;
     status: string;
     notes: string | null;
-    followUpDate: Date | null;
+    followUpDate: Date;
+    manufacturerType: string;
+    manufacturerName: string | null;
+    manufacturerPricePerPiece: string | null;
     closerIds: number[];
   }): Promise<LeadWithDetails>;
 
@@ -94,10 +96,12 @@ export interface IStorage {
     customerName?: string;
     contactInfo?: string | null;
     estimatedQuantity?: number | null;
-    estimatedValue?: string | null;
     status?: string;
     notes?: string | null;
-    followUpDate?: Date | null;
+    followUpDate?: Date;
+    manufacturerType?: string;
+    manufacturerName?: string | null;
+    manufacturerPricePerPiece?: string | null;
     closerIds?: number[];
   }): Promise<LeadWithDetails>;
 
@@ -128,12 +132,9 @@ export interface IStorage {
     }[];
     leadStats: {
       total: number;
-      new: number;
-      contacted: number;
-      negotiating: number;
-      won: number;
-      lost: number;
-      estimatedPipelineValue: number;
+      talking: number;
+      purchaseOrder: number;
+      fulfilling: number;
     };
   }>;
 
@@ -447,10 +448,12 @@ export class DatabaseStorage implements IStorage {
     customerName: string;
     contactInfo: string | null;
     estimatedQuantity: number | null;
-    estimatedValue: string | null;
     status: string;
     notes: string | null;
-    followUpDate: Date | null;
+    followUpDate: Date;
+    manufacturerType: string;
+    manufacturerName: string | null;
+    manufacturerPricePerPiece: string | null;
     closerIds: number[];
   }): Promise<LeadWithDetails> {
     return await db.transaction(async (tx) => {
@@ -458,10 +461,12 @@ export class DatabaseStorage implements IStorage {
         customerName: data.customerName,
         contactInfo: data.contactInfo,
         estimatedQuantity: data.estimatedQuantity,
-        estimatedValue: data.estimatedValue,
         status: data.status as any,
         notes: data.notes,
         followUpDate: data.followUpDate,
+        manufacturerType: data.manufacturerType as any,
+        manufacturerName: data.manufacturerName,
+        manufacturerPricePerPiece: data.manufacturerPricePerPiece,
       }).returning();
 
       for (const closerId of data.closerIds) {
@@ -491,10 +496,12 @@ export class DatabaseStorage implements IStorage {
     customerName?: string;
     contactInfo?: string | null;
     estimatedQuantity?: number | null;
-    estimatedValue?: string | null;
     status?: string;
     notes?: string | null;
-    followUpDate?: Date | null;
+    followUpDate?: Date;
+    manufacturerType?: string;
+    manufacturerName?: string | null;
+    manufacturerPricePerPiece?: string | null;
     closerIds?: number[];
   }): Promise<LeadWithDetails> {
     return await db.transaction(async (tx) => {
@@ -502,10 +509,12 @@ export class DatabaseStorage implements IStorage {
       if (data.customerName !== undefined) updateData.customerName = data.customerName;
       if (data.contactInfo !== undefined) updateData.contactInfo = data.contactInfo;
       if (data.estimatedQuantity !== undefined) updateData.estimatedQuantity = data.estimatedQuantity;
-      if (data.estimatedValue !== undefined) updateData.estimatedValue = data.estimatedValue;
       if (data.status !== undefined) updateData.status = data.status;
       if (data.notes !== undefined) updateData.notes = data.notes;
       if (data.followUpDate !== undefined) updateData.followUpDate = data.followUpDate;
+      if (data.manufacturerType !== undefined) updateData.manufacturerType = data.manufacturerType;
+      if (data.manufacturerName !== undefined) updateData.manufacturerName = data.manufacturerName;
+      if (data.manufacturerPricePerPiece !== undefined) updateData.manufacturerPricePerPiece = data.manufacturerPricePerPiece;
 
       const [lead] = await tx.update(leads).set(updateData).where(eq(leads.id, id)).returning();
 
@@ -637,17 +646,12 @@ export class DatabaseStorage implements IStorage {
       };
     });
 
-    // Lead stats
+    // Lead stats (simplified 3-step pipeline)
     const leadStats = {
       total: allLeads.length,
-      new: allLeads.filter((l) => l.status === "new").length,
-      contacted: allLeads.filter((l) => l.status === "contacted").length,
-      negotiating: allLeads.filter((l) => l.status === "negotiating").length,
-      won: allLeads.filter((l) => l.status === "won").length,
-      lost: allLeads.filter((l) => l.status === "lost").length,
-      estimatedPipelineValue: allLeads
-        .filter((l) => l.status !== "won" && l.status !== "lost")
-        .reduce((sum, l) => sum + (parseFloat(l.estimatedValue || "0") || 0), 0),
+      talking: allLeads.filter((l) => l.status === "talking").length,
+      purchaseOrder: allLeads.filter((l) => l.status === "purchase_order").length,
+      fulfilling: allLeads.filter((l) => l.status === "fulfilling").length,
     };
 
     return {

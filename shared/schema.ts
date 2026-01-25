@@ -15,8 +15,8 @@ export type CloserName = typeof CLOSER_NAMES[number];
 export const MANUFACTURER_TYPES = ["in_house", "outside"] as const;
 export type ManufacturerType = typeof MANUFACTURER_TYPES[number];
 
-// Lead status
-export const LEAD_STATUSES = ["new", "contacted", "negotiating", "won", "lost"] as const;
+// Lead status (simplified pipeline)
+export const LEAD_STATUSES = ["talking", "purchase_order", "fulfilling"] as const;
 export type LeadStatus = typeof LEAD_STATUSES[number];
 
 // Hoodie Variants table
@@ -123,11 +123,13 @@ export const leads = pgTable("leads", {
   customerName: text("customer_name").notNull(),
   contactInfo: text("contact_info"),
   estimatedQuantity: integer("estimated_quantity"),
-  estimatedValue: numeric("estimated_value", { precision: 10, scale: 2 }),
-  status: text("status").notNull().default("new").$type<LeadStatus>(),
+  status: text("status").notNull().default("talking").$type<LeadStatus>(),
   notes: text("notes"),
   createdAt: timestamp("created_at").notNull().defaultNow(),
-  followUpDate: timestamp("follow_up_date"),
+  followUpDate: timestamp("follow_up_date").notNull(),
+  manufacturerType: text("manufacturer_type").notNull().default("in_house").$type<ManufacturerType>(),
+  manufacturerName: text("manufacturer_name"),
+  manufacturerPricePerPiece: numeric("manufacturer_price_per_piece", { precision: 10, scale: 2 }),
 });
 
 export const leadsRelations = relations(leads, ({ many }) => ({
@@ -225,11 +227,13 @@ export type CreateOrderForm = z.infer<typeof createOrderFormSchema>;
 export const createLeadFormSchema = z.object({
   customerName: z.string().min(1, "Customer name is required"),
   contactInfo: z.string().optional(),
-  estimatedQuantity: z.number().optional(),
-  estimatedValue: z.string().optional(),
+  estimatedQuantity: z.number().min(1, "Quantity is required"),
   status: z.enum(LEAD_STATUSES),
   notes: z.string().optional(),
-  followUpDate: z.string().optional(),
+  followUpDate: z.string().min(1, "Follow-up date is required"),
+  manufacturerType: z.enum(MANUFACTURER_TYPES),
+  manufacturerName: z.string().optional(),
+  manufacturerPricePerPiece: z.string().optional(),
   closerIds: z.array(z.number()).min(1, "At least one team member must be assigned"),
 });
 
