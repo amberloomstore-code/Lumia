@@ -8,7 +8,7 @@ export const SIZES = ["XS", "S", "M", "L", "XL", "XXL"] as const;
 export type Size = typeof SIZES[number];
 
 // Closer names
-export const CLOSER_NAMES = ["Ishaq", "Talha", "Tamim", "Jakub"] as const;
+export const CLOSER_NAMES = ["Ishaq", "Talha", "Tamim", "Yaqoob"] as const;
 export type CloserName = typeof CLOSER_NAMES[number];
 
 // Hoodie Variants table

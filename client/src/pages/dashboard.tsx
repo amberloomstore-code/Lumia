@@ -1,15 +1,21 @@
 import { useState } from "react";
 import { useQuery } from "@tanstack/react-query";
+import { useLocation } from "wouter";
 import {
   Package,
   ShoppingCart,
   DollarSign,
-  Sparkles,
   TrendingUp,
+  Plus,
+  Users,
+  Award,
+  Target,
 } from "lucide-react";
 import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card";
+import { Button } from "@/components/ui/button";
 import { Tabs, TabsList, TabsTrigger } from "@/components/ui/tabs";
 import { Skeleton } from "@/components/ui/skeleton";
+import { Badge } from "@/components/ui/badge";
 import { MetricCard } from "@/components/metric-card";
 import { VariantDetailModal } from "@/components/variant-detail-modal";
 import {
@@ -21,9 +27,6 @@ import {
   Tooltip,
   Legend,
   ResponsiveContainer,
-  PieChart,
-  Pie,
-  Cell,
 } from "recharts";
 import type { HoodieVariant, InventoryWithVariant } from "@shared/schema";
 
@@ -53,18 +56,19 @@ interface DashboardMetrics {
   }[];
 }
 
-const CHART_COLORS = [
-  "hsl(28, 85%, 55%)",
-  "hsl(200, 70%, 50%)",
-  "hsl(150, 60%, 45%)",
-  "hsl(280, 65%, 60%)",
-  "hsl(340, 75%, 55%)",
-  "hsl(45, 80%, 50%)",
-];
+const INVENTORY_COLORS = {
+  XS: "#D4A574",
+  S: "#C49A6C",
+  M: "#B08D65",
+  L: "#9C7F5E",
+  XL: "#887157",
+  XXL: "#746350",
+};
 
-const PIE_COLORS = ["hsl(28, 85%, 55%)", "hsl(200, 70%, 50%)"];
+const TEAM_COLORS = ["#C49A6C", "#8B7355", "#A0522D", "#B8860B"];
 
 export default function Dashboard() {
+  const [, navigate] = useLocation();
   const [selectedVariant, setSelectedVariant] = useState<HoodieVariant | null>(null);
   const [modalOpen, setModalOpen] = useState(false);
   const [timePeriod, setTimePeriod] = useState<"30" | "180" | "365">("30");
@@ -113,13 +117,6 @@ export default function Dashboard() {
     }
   };
 
-  const embroideredData = dashboardData
-    ? [
-        { name: "Embroidered", value: dashboardData.embroideredStock },
-        { name: "Plain", value: dashboardData.nonEmbroideredStock },
-      ]
-    : [];
-
   const inventoryChartData = dashboardData?.inventoryByVariant.map((item) => ({
     name: item.variantName,
     XS: item.sizeBreakdown["XS"] || 0,
@@ -128,55 +125,59 @@ export default function Dashboard() {
     L: item.sizeBreakdown["L"] || 0,
     XL: item.sizeBreakdown["XL"] || 0,
     XXL: item.sizeBreakdown["XXL"] || 0,
+    total: item.total,
   }));
 
-  const closerChartData = dashboardData?.closerStats.map((stat) => ({
-    name: stat.closerName,
-    Revenue: stat.totalRevenue,
-    Hoodies: stat.totalHoodies,
-  }));
+  const teamStats = dashboardData?.closerStats || [];
+  const topPerformer = teamStats.length > 0 
+    ? teamStats.reduce((prev, current) => prev.totalRevenue > current.totalRevenue ? prev : current)
+    : null;
+  const totalTeamRevenue = teamStats.reduce((sum, s) => sum + s.totalRevenue, 0);
+  const totalTeamHoodies = teamStats.reduce((sum, s) => sum + s.totalHoodies, 0);
 
   return (
-    <div className="p-6 space-y-6">
-      <div className="flex flex-col gap-1">
-        <h1 className="text-2xl font-bold tracking-tight">Dashboard</h1>
-        <p className="text-muted-foreground">
-          Overview of your inventory and sales performance
-        </p>
+    <div className="p-6 space-y-6 max-w-[1600px] mx-auto">
+      <div className="flex flex-col sm:flex-row sm:items-center sm:justify-between gap-4">
+        <div>
+          <h1 className="text-2xl font-semibold tracking-tight text-foreground">Dashboard</h1>
+          <p className="text-sm text-muted-foreground mt-0.5">
+            Amber Loom inventory & performance overview
+          </p>
+        </div>
+        <Button 
+          onClick={() => navigate("/orders")} 
+          className="gap-2"
+          data-testid="button-new-order"
+        >
+          <Plus className="h-4 w-4" />
+          New Order
+        </Button>
       </div>
 
-      <div className="flex items-center gap-4">
-        <span className="text-sm font-medium text-muted-foreground">Time Period:</span>
+      <div className="flex items-center gap-3">
+        <span className="text-sm font-medium text-muted-foreground">Period:</span>
         <Tabs value={timePeriod} onValueChange={(v) => setTimePeriod(v as "30" | "180" | "365")}>
-          <TabsList>
-            <TabsTrigger value="30" data-testid="tab-30days">30 Days</TabsTrigger>
-            <TabsTrigger value="180" data-testid="tab-6months">6 Months</TabsTrigger>
-            <TabsTrigger value="365" data-testid="tab-12months">12 Months</TabsTrigger>
+          <TabsList className="h-8">
+            <TabsTrigger value="30" className="text-xs px-3" data-testid="tab-30days">30 Days</TabsTrigger>
+            <TabsTrigger value="180" className="text-xs px-3" data-testid="tab-6months">6 Months</TabsTrigger>
+            <TabsTrigger value="365" className="text-xs px-3" data-testid="tab-12months">12 Months</TabsTrigger>
           </TabsList>
         </Tabs>
       </div>
 
-      <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-4 gap-4">
+      <div className="grid grid-cols-2 lg:grid-cols-4 gap-4">
         <MetricCard
           title="Total Stock"
           value={dashboardData?.totalStock || 0}
-          subtitle="All hoodies in inventory"
+          subtitle="Units available"
           icon={Package}
           isLoading={dashboardLoading}
           testId="metric-total-stock"
         />
         <MetricCard
-          title="Embroidered"
-          value={dashboardData?.embroideredStock || 0}
-          subtitle={`${dashboardData?.nonEmbroideredStock || 0} plain pieces`}
-          icon={Sparkles}
-          isLoading={dashboardLoading}
-          testId="metric-embroidered"
-        />
-        <MetricCard
-          title="Orders Fulfilled"
+          title="Orders"
           value={getOrders()}
-          subtitle={`In the last ${timePeriod === "30" ? "30 days" : timePeriod === "180" ? "6 months" : "12 months"}`}
+          subtitle={timePeriod === "30" ? "Last 30 days" : timePeriod === "180" ? "Last 6 months" : "Last 12 months"}
           icon={ShoppingCart}
           isLoading={dashboardLoading}
           testId="metric-orders"
@@ -184,26 +185,34 @@ export default function Dashboard() {
         <MetricCard
           title="Revenue"
           value={`${getRevenue().toLocaleString()} QAR`}
-          subtitle={`In the last ${timePeriod === "30" ? "30 days" : timePeriod === "180" ? "6 months" : "12 months"}`}
+          subtitle={timePeriod === "30" ? "Last 30 days" : timePeriod === "180" ? "Last 6 months" : "Last 12 months"}
           icon={DollarSign}
           isLoading={dashboardLoading}
           testId="metric-revenue"
         />
+        <MetricCard
+          title="Avg Order Value"
+          value={getOrders() > 0 ? `${Math.round(getRevenue() / getOrders()).toLocaleString()} QAR` : "0 QAR"}
+          subtitle="Per order"
+          icon={TrendingUp}
+          isLoading={dashboardLoading}
+          testId="metric-avg-order"
+        />
       </div>
 
-      <div className="grid grid-cols-1 lg:grid-cols-3 gap-6">
-        <Card className="lg:col-span-2">
-          <CardHeader>
-            <CardTitle className="flex items-center gap-2">
-              <Package className="h-5 w-5" />
+      <div className="grid grid-cols-1 xl:grid-cols-3 gap-6">
+        <Card className="xl:col-span-2">
+          <CardHeader className="pb-2">
+            <CardTitle className="text-base font-medium flex items-center gap-2">
+              <Package className="h-4 w-4 text-muted-foreground" />
               Inventory by Color & Size
             </CardTitle>
           </CardHeader>
           <CardContent>
             {dashboardLoading ? (
-              <Skeleton className="h-[300px] w-full" />
+              <Skeleton className="h-[280px] w-full" />
             ) : (
-              <ResponsiveContainer width="100%" height={300}>
+              <ResponsiveContainer width="100%" height={280}>
                 <BarChart
                   data={inventoryChartData}
                   onClick={(data) => {
@@ -211,134 +220,168 @@ export default function Dashboard() {
                       handleVariantClick(data.activeLabel);
                     }
                   }}
+                  margin={{ top: 10, right: 10, left: -10, bottom: 0 }}
                 >
-                  <CartesianGrid strokeDasharray="3 3" stroke="hsl(var(--border))" />
+                  <CartesianGrid strokeDasharray="3 3" stroke="hsl(var(--border))" vertical={false} />
                   <XAxis
                     dataKey="name"
-                    tick={{ fill: "hsl(var(--muted-foreground))", fontSize: 12 }}
-                    tickLine={{ stroke: "hsl(var(--border))" }}
+                    tick={{ fill: "hsl(var(--muted-foreground))", fontSize: 11 }}
+                    tickLine={false}
+                    axisLine={{ stroke: "hsl(var(--border))" }}
                   />
                   <YAxis
-                    tick={{ fill: "hsl(var(--muted-foreground))", fontSize: 12 }}
-                    tickLine={{ stroke: "hsl(var(--border))" }}
+                    tick={{ fill: "hsl(var(--muted-foreground))", fontSize: 11 }}
+                    tickLine={false}
+                    axisLine={false}
                   />
                   <Tooltip
                     contentStyle={{
-                      backgroundColor: "hsl(var(--popover))",
+                      backgroundColor: "hsl(var(--card))",
                       border: "1px solid hsl(var(--border))",
-                      borderRadius: "8px",
+                      borderRadius: "6px",
+                      fontSize: "12px",
                     }}
+                    cursor={{ fill: "hsl(var(--muted))", opacity: 0.3 }}
                   />
-                  <Legend />
-                  <Bar dataKey="XS" stackId="a" fill={CHART_COLORS[0]} />
-                  <Bar dataKey="S" stackId="a" fill={CHART_COLORS[1]} />
-                  <Bar dataKey="M" stackId="a" fill={CHART_COLORS[2]} />
-                  <Bar dataKey="L" stackId="a" fill={CHART_COLORS[3]} />
-                  <Bar dataKey="XL" stackId="a" fill={CHART_COLORS[4]} />
-                  <Bar dataKey="XXL" stackId="a" fill={CHART_COLORS[5]} />
+                  <Legend 
+                    wrapperStyle={{ fontSize: "11px", paddingTop: "10px" }}
+                    iconType="square"
+                    iconSize={8}
+                  />
+                  <Bar dataKey="XS" stackId="a" fill={INVENTORY_COLORS.XS} radius={[0, 0, 0, 0]} />
+                  <Bar dataKey="S" stackId="a" fill={INVENTORY_COLORS.S} />
+                  <Bar dataKey="M" stackId="a" fill={INVENTORY_COLORS.M} />
+                  <Bar dataKey="L" stackId="a" fill={INVENTORY_COLORS.L} />
+                  <Bar dataKey="XL" stackId="a" fill={INVENTORY_COLORS.XL} />
+                  <Bar dataKey="XXL" stackId="a" fill={INVENTORY_COLORS.XXL} radius={[3, 3, 0, 0]} />
                 </BarChart>
               </ResponsiveContainer>
             )}
-            <p className="text-xs text-muted-foreground text-center mt-2">
-              Click on a bar to view detailed stock for that color
+            <p className="text-xs text-muted-foreground text-center mt-1">
+              Click a bar to view detailed breakdown
             </p>
           </CardContent>
         </Card>
 
         <Card>
-          <CardHeader>
-            <CardTitle className="flex items-center gap-2">
-              <Sparkles className="h-5 w-5" />
-              Embroidered vs Plain
+          <CardHeader className="pb-2">
+            <CardTitle className="text-base font-medium flex items-center gap-2">
+              <Users className="h-4 w-4 text-muted-foreground" />
+              Team Performance
             </CardTitle>
           </CardHeader>
-          <CardContent>
+          <CardContent className="space-y-4">
             {dashboardLoading ? (
-              <Skeleton className="h-[250px] w-full" />
+              <div className="space-y-3">
+                <Skeleton className="h-16 w-full" />
+                <Skeleton className="h-16 w-full" />
+                <Skeleton className="h-16 w-full" />
+              </div>
+            ) : teamStats.length > 0 ? (
+              <>
+                {topPerformer && (
+                  <div className="flex items-center gap-3 p-3 rounded-lg bg-primary/5 border border-primary/10">
+                    <div className="h-9 w-9 rounded-full bg-primary/10 flex items-center justify-center">
+                      <Award className="h-4 w-4 text-primary" />
+                    </div>
+                    <div className="flex-1 min-w-0">
+                      <div className="flex items-center gap-2">
+                        <span className="text-sm font-medium truncate">{topPerformer.closerName}</span>
+                        <Badge variant="secondary" className="text-[10px] px-1.5 py-0">Top</Badge>
+                      </div>
+                      <p className="text-xs text-muted-foreground">
+                        {topPerformer.totalRevenue.toLocaleString()} QAR · {topPerformer.totalHoodies} hoodies
+                      </p>
+                    </div>
+                  </div>
+                )}
+                
+                <div className="space-y-2.5">
+                  {teamStats.map((stat, idx) => {
+                    const revenuePercent = totalTeamRevenue > 0 
+                      ? (stat.totalRevenue / totalTeamRevenue) * 100 
+                      : 0;
+                    return (
+                      <div key={stat.closerId} className="space-y-1.5">
+                        <div className="flex items-center justify-between text-sm">
+                          <span className="font-medium">{stat.closerName}</span>
+                          <span className="text-muted-foreground tabular-nums">
+                            {stat.totalRevenue.toLocaleString()} QAR
+                          </span>
+                        </div>
+                        <div className="flex items-center gap-2">
+                          <div className="flex-1 h-2 bg-muted rounded-full overflow-hidden">
+                            <div 
+                              className="h-full rounded-full transition-all duration-500"
+                              style={{ 
+                                width: `${revenuePercent}%`,
+                                backgroundColor: TEAM_COLORS[idx % TEAM_COLORS.length]
+                              }}
+                            />
+                          </div>
+                          <span className="text-xs text-muted-foreground w-12 text-right tabular-nums">
+                            {stat.totalHoodies} pcs
+                          </span>
+                        </div>
+                      </div>
+                    );
+                  })}
+                </div>
+
+                <div className="pt-3 border-t grid grid-cols-2 gap-3">
+                  <div className="text-center p-2 rounded-lg bg-muted/50">
+                    <div className="text-lg font-semibold tabular-nums">{totalTeamHoodies}</div>
+                    <div className="text-xs text-muted-foreground">Total Sold</div>
+                  </div>
+                  <div className="text-center p-2 rounded-lg bg-muted/50">
+                    <div className="text-lg font-semibold tabular-nums">{teamStats.reduce((s, t) => s + t.orderCount, 0)}</div>
+                    <div className="text-xs text-muted-foreground">Orders</div>
+                  </div>
+                </div>
+              </>
             ) : (
-              <ResponsiveContainer width="100%" height={250}>
-                <PieChart>
-                  <Pie
-                    data={embroideredData}
-                    cx="50%"
-                    cy="50%"
-                    innerRadius={60}
-                    outerRadius={80}
-                    paddingAngle={5}
-                    dataKey="value"
-                    label={({ name, percent }) =>
-                      `${name} (${(percent * 100).toFixed(0)}%)`
-                    }
-                    labelLine={false}
-                  >
-                    {embroideredData.map((_, index) => (
-                      <Cell
-                        key={`cell-${index}`}
-                        fill={PIE_COLORS[index % PIE_COLORS.length]}
-                      />
-                    ))}
-                  </Pie>
-                  <Tooltip
-                    contentStyle={{
-                      backgroundColor: "hsl(var(--popover))",
-                      border: "1px solid hsl(var(--border))",
-                      borderRadius: "8px",
-                    }}
-                  />
-                </PieChart>
-              </ResponsiveContainer>
+              <div className="h-[200px] flex flex-col items-center justify-center text-center">
+                <Target className="h-8 w-8 text-muted-foreground/50 mb-2" />
+                <p className="text-sm text-muted-foreground">No sales data yet</p>
+                <p className="text-xs text-muted-foreground mt-1">Create orders to see team performance</p>
+              </div>
             )}
           </CardContent>
         </Card>
       </div>
 
-      <Card>
-        <CardHeader>
-          <CardTitle className="flex items-center gap-2">
-            <TrendingUp className="h-5 w-5" />
-            Closer Performance
-          </CardTitle>
-        </CardHeader>
-        <CardContent>
-          {dashboardLoading ? (
-            <Skeleton className="h-[300px] w-full" />
-          ) : closerChartData && closerChartData.length > 0 ? (
-            <ResponsiveContainer width="100%" height={300}>
-              <BarChart data={closerChartData} layout="vertical">
-                <CartesianGrid strokeDasharray="3 3" stroke="hsl(var(--border))" />
-                <XAxis
-                  type="number"
-                  tick={{ fill: "hsl(var(--muted-foreground))", fontSize: 12 }}
-                />
-                <YAxis
-                  type="category"
-                  dataKey="name"
-                  width={80}
-                  tick={{ fill: "hsl(var(--muted-foreground))", fontSize: 12 }}
-                />
-                <Tooltip
-                  contentStyle={{
-                    backgroundColor: "hsl(var(--popover))",
-                    border: "1px solid hsl(var(--border))",
-                    borderRadius: "8px",
-                  }}
-                  formatter={(value: number, name: string) => [
-                    name === "Revenue" ? `${value.toLocaleString()} QAR` : value,
-                    name,
-                  ]}
-                />
-                <Legend />
-                <Bar dataKey="Revenue" fill={CHART_COLORS[0]} />
-                <Bar dataKey="Hoodies" fill={CHART_COLORS[1]} />
-              </BarChart>
-            </ResponsiveContainer>
-          ) : (
-            <div className="h-[300px] flex items-center justify-center text-muted-foreground">
-              No order data available yet
-            </div>
-          )}
-        </CardContent>
-      </Card>
+      <div className="grid grid-cols-2 md:grid-cols-4 gap-4">
+        {dashboardData?.inventoryByVariant.map((variant) => (
+          <Card 
+            key={variant.variantId}
+            className="hover-elevate cursor-pointer transition-all"
+            onClick={() => handleVariantClick(variant.variantName)}
+            data-testid={`card-variant-${variant.variantId}`}
+          >
+            <CardContent className="p-4">
+              <div className="flex items-center justify-between mb-2">
+                <span className="text-sm font-medium truncate">{variant.variantName}</span>
+                <Badge variant="outline" className="text-xs tabular-nums">
+                  {variant.total}
+                </Badge>
+              </div>
+              <div className="flex gap-1">
+                {Object.entries(variant.sizeBreakdown).map(([size, qty]) => (
+                  <div 
+                    key={size}
+                    className="flex-1 text-center"
+                  >
+                    <div className="text-[10px] text-muted-foreground">{size}</div>
+                    <div className={`text-xs font-medium tabular-nums ${qty === 0 ? 'text-destructive' : qty < 5 ? 'text-amber-600' : ''}`}>
+                      {qty}
+                    </div>
+                  </div>
+                ))}
+              </div>
+            </CardContent>
+          </Card>
+        ))}
+      </div>
 
       <VariantDetailModal
         variant={selectedVariant}
