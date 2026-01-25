@@ -3,13 +3,14 @@ import { useForm, useFieldArray } from "react-hook-form";
 import { zodResolver } from "@hookform/resolvers/zod";
 import { useQueryClient, useMutation } from "@tanstack/react-query";
 import { format } from "date-fns";
-import { Plus, Trash2, CalendarIcon } from "lucide-react";
+import { Plus, Trash2, CalendarIcon, Building2, Home } from "lucide-react";
 import { Button } from "@/components/ui/button";
 import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card";
 import { Input } from "@/components/ui/input";
 import { Textarea } from "@/components/ui/textarea";
 import { Checkbox } from "@/components/ui/checkbox";
 import { Calendar } from "@/components/ui/calendar";
+import { RadioGroup, RadioGroupItem } from "@/components/ui/radio-group";
 import {
   Popover,
   PopoverContent,
@@ -63,9 +64,13 @@ export function OrderForm({
     resolver: zodResolver(createOrderFormSchema),
     defaultValues: {
       title: "",
+      customerName: "",
       orderDate: format(new Date(), "yyyy-MM-dd"),
       totalAmountQar: "",
       notes: "",
+      manufacturerType: "in_house",
+      manufacturerName: "",
+      manufacturerPricePerPiece: "",
       closerIds: [],
       items: [
         {
@@ -82,6 +87,8 @@ export function OrderForm({
     control: form.control,
     name: "items",
   });
+
+  const manufacturerType = form.watch("manufacturerType");
 
   const createOrderMutation = useMutation({
     mutationFn: async (data: CreateOrderForm) => {
@@ -179,46 +186,140 @@ export function OrderForm({
 
               <FormField
                 control={form.control}
-                name="orderDate"
+                name="customerName"
                 render={({ field }) => (
                   <FormItem>
-                    <FormLabel>Order Date</FormLabel>
-                    <Popover>
-                      <PopoverTrigger asChild>
-                        <FormControl>
-                          <Button
-                            variant="outline"
-                            className={cn(
-                              "w-full pl-3 text-left font-normal",
-                              !field.value && "text-muted-foreground"
-                            )}
-                            data-testid="button-order-date"
-                          >
-                            {field.value ? (
-                              format(new Date(field.value), "PPP")
-                            ) : (
-                              <span>Pick a date</span>
-                            )}
-                            <CalendarIcon className="ml-auto h-4 w-4 opacity-50" />
-                          </Button>
-                        </FormControl>
-                      </PopoverTrigger>
-                      <PopoverContent className="w-auto p-0" align="start">
-                        <Calendar
-                          mode="single"
-                          selected={field.value ? new Date(field.value) : undefined}
-                          onSelect={(date) =>
-                            field.onChange(date ? format(date, "yyyy-MM-dd") : "")
-                          }
-                          initialFocus
-                        />
-                      </PopoverContent>
-                    </Popover>
+                    <FormLabel>Customer Name</FormLabel>
+                    <FormControl>
+                      <Input
+                        placeholder="e.g., Ahmed Al-Thani"
+                        {...field}
+                        data-testid="input-customer-name"
+                      />
+                    </FormControl>
                     <FormMessage />
                   </FormItem>
                 )}
               />
             </div>
+
+            <FormField
+              control={form.control}
+              name="orderDate"
+              render={({ field }) => (
+                <FormItem>
+                  <FormLabel>Order Date</FormLabel>
+                  <Popover>
+                    <PopoverTrigger asChild>
+                      <FormControl>
+                        <Button
+                          variant="outline"
+                          className={cn(
+                            "w-full md:w-[280px] pl-3 text-left font-normal",
+                            !field.value && "text-muted-foreground"
+                          )}
+                          data-testid="button-order-date"
+                        >
+                          {field.value ? (
+                            format(new Date(field.value), "PPP")
+                          ) : (
+                            <span>Pick a date</span>
+                          )}
+                          <CalendarIcon className="ml-auto h-4 w-4 opacity-50" />
+                        </Button>
+                      </FormControl>
+                    </PopoverTrigger>
+                    <PopoverContent className="w-auto p-0" align="start">
+                      <Calendar
+                        mode="single"
+                        selected={field.value ? new Date(field.value) : undefined}
+                        onSelect={(date) =>
+                          field.onChange(date ? format(date, "yyyy-MM-dd") : "")
+                        }
+                        initialFocus
+                      />
+                    </PopoverContent>
+                  </Popover>
+                  <FormMessage />
+                </FormItem>
+              )}
+            />
+
+            <FormField
+              control={form.control}
+              name="manufacturerType"
+              render={({ field }) => (
+                <FormItem className="space-y-3">
+                  <FormLabel>Manufacturer</FormLabel>
+                  <FormControl>
+                    <RadioGroup
+                      onValueChange={field.onChange}
+                      defaultValue={field.value}
+                      className="flex gap-4"
+                    >
+                      <div className="flex items-center space-x-2">
+                        <RadioGroupItem value="in_house" id="in_house" data-testid="radio-in-house" />
+                        <label htmlFor="in_house" className="flex items-center gap-1.5 text-sm cursor-pointer">
+                          <Home className="h-4 w-4" />
+                          In-House
+                        </label>
+                      </div>
+                      <div className="flex items-center space-x-2">
+                        <RadioGroupItem value="outside" id="outside" data-testid="radio-outside" />
+                        <label htmlFor="outside" className="flex items-center gap-1.5 text-sm cursor-pointer">
+                          <Building2 className="h-4 w-4" />
+                          Outside Manufacturer
+                        </label>
+                      </div>
+                    </RadioGroup>
+                  </FormControl>
+                  <FormMessage />
+                </FormItem>
+              )}
+            />
+
+            {manufacturerType === "outside" && (
+              <div className="grid grid-cols-1 md:grid-cols-2 gap-4 p-4 border rounded-md bg-muted/30">
+                <FormField
+                  control={form.control}
+                  name="manufacturerName"
+                  render={({ field }) => (
+                    <FormItem>
+                      <FormLabel>Manufacturer Name</FormLabel>
+                      <FormControl>
+                        <Input
+                          placeholder="e.g., Al-Rayyan Textiles"
+                          {...field}
+                          data-testid="input-manufacturer-name"
+                        />
+                      </FormControl>
+                      <FormMessage />
+                    </FormItem>
+                  )}
+                />
+
+                <FormField
+                  control={form.control}
+                  name="manufacturerPricePerPiece"
+                  render={({ field }) => (
+                    <FormItem>
+                      <FormLabel>Price Per Piece (QAR) - Optional</FormLabel>
+                      <FormControl>
+                        <Input
+                          type="number"
+                          step="0.01"
+                          min="0"
+                          placeholder="0.00"
+                          {...field}
+                          data-testid="input-manufacturer-price"
+                        />
+                      </FormControl>
+                      <FormMessage />
+                    </FormItem>
+                  )}
+                />
+              </div>
+            )}
 
             <div className="space-y-4">
               <div className="flex items-center justify-between">
@@ -387,7 +488,7 @@ export function OrderForm({
               name="closerIds"
               render={() => (
                 <FormItem>
-                  <FormLabel>Closers</FormLabel>
+                  <FormLabel>Team Members (Closers)</FormLabel>
                   <div className="flex flex-wrap gap-3">
                     {closers.map((closer) => (
                       <FormField

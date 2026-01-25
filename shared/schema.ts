@@ -11,6 +11,14 @@ export type Size = typeof SIZES[number];
 export const CLOSER_NAMES = ["Ishaq", "Talha", "Tamim", "Yaqoob"] as const;
 export type CloserName = typeof CLOSER_NAMES[number];
 
+// Manufacturer type
+export const MANUFACTURER_TYPES = ["in_house", "outside"] as const;
+export type ManufacturerType = typeof MANUFACTURER_TYPES[number];
+
+// Lead status
+export const LEAD_STATUSES = ["new", "contacted", "negotiating", "won", "lost"] as const;
+export type LeadStatus = typeof LEAD_STATUSES[number];
+
 // Hoodie Variants table
 export const hoodieVariants = pgTable("hoodie_variants", {
   id: integer("id").primaryKey().generatedAlwaysAsIdentity(),
@@ -44,9 +52,13 @@ export const inventoryRelations = relations(inventory, ({ one }) => ({
 export const orders = pgTable("orders", {
   id: integer("id").primaryKey().generatedAlwaysAsIdentity(),
   title: text("title").notNull(),
+  customerName: text("customer_name").notNull().default(""),
   totalAmountQar: numeric("total_amount_qar", { precision: 10, scale: 2 }).notNull(),
   orderDate: timestamp("order_date").notNull().defaultNow(),
   notes: text("notes"),
+  manufacturerType: text("manufacturer_type").notNull().default("in_house").$type<ManufacturerType>(),
+  manufacturerName: text("manufacturer_name"),
+  manufacturerPricePerPiece: numeric("manufacturer_price_per_piece", { precision: 10, scale: 2 }),
 });
 
 export const ordersRelations = relations(orders, ({ many }) => ({
@@ -83,6 +95,7 @@ export const closers = pgTable("closers", {
 
 export const closersRelations = relations(closers, ({ many }) => ({
   orderClosers: many(orderClosers),
+  leadClosers: many(leadClosers),
 }));
 
 // Order Closers (many-to-many) table
@@ -104,6 +117,41 @@ export const orderClosersRelations = relations(orderClosers, ({ one }) => ({
   }),
 }));
 
+// Leads table
+export const leads = pgTable("leads", {
+  id: integer("id").primaryKey().generatedAlwaysAsIdentity(),
+  customerName: text("customer_name").notNull(),
+  contactInfo: text("contact_info"),
+  estimatedQuantity: integer("estimated_quantity"),
+  estimatedValue: numeric("estimated_value", { precision: 10, scale: 2 }),
+  status: text("status").notNull().default("new").$type<LeadStatus>(),
+  notes: text("notes"),
+  createdAt: timestamp("created_at").notNull().defaultNow(),
+  followUpDate: timestamp("follow_up_date"),
+});
+
+export const leadsRelations = relations(leads, ({ many }) => ({
+  leadClosers: many(leadClosers),
+}));
+
+// Lead Closers (many-to-many) table
+export const leadClosers = pgTable("lead_closers", {
+  id: integer("id").primaryKey().generatedAlwaysAsIdentity(),
+  leadId: integer("lead_id").notNull().references(() => leads.id),
+  closerId: integer("closer_id").notNull().references(() => closers.id),
+});
+
+export const leadClosersRelations = relations(leadClosers, ({ one }) => ({
+  lead: one(leads, {
+    fields: [leadClosers.leadId],
+    references: [leads.id],
+  }),
+  closer: one(closers, {
+    fields: [leadClosers.closerId],
+    references: [closers.id],
+  }),
+}));
+
 // Insert schemas
 export const insertHoodieVariantSchema = createInsertSchema(hoodieVariants).omit({ id: true });
 export const insertInventorySchema = createInsertSchema(inventory).omit({ id: true });
@@ -111,6 +159,8 @@ export const insertOrderSchema = createInsertSchema(orders).omit({ id: true });
 export const insertOrderItemSchema = createInsertSchema(orderItems).omit({ id: true });
 export const insertCloserSchema = createInsertSchema(closers).omit({ id: true });
 export const insertOrderCloserSchema = createInsertSchema(orderClosers).omit({ id: true });
+export const insertLeadSchema = createInsertSchema(leads).omit({ id: true });
+export const insertLeadCloserSchema = createInsertSchema(leadClosers).omit({ id: true });
 
 // Types
 export type HoodieVariant = typeof hoodieVariants.$inferSelect;
@@ -131,6 +181,12 @@ export type InsertCloser = z.infer<typeof insertCloserSchema>;
 export type OrderCloser = typeof orderClosers.$inferSelect;
 export type InsertOrderCloser = z.infer<typeof insertOrderCloserSchema>;
 
+export type Lead = typeof leads.$inferSelect;
+export type InsertLead = z.infer<typeof insertLeadSchema>;
+
+export type LeadCloser = typeof leadClosers.$inferSelect;
+export type InsertLeadCloser = z.infer<typeof insertLeadCloserSchema>;
+
 // Extended types for API responses
 export type InventoryWithVariant = Inventory & {
   hoodieVariant: HoodieVariant;
@@ -141,12 +197,20 @@ export type OrderWithDetails = Order & {
   orderClosers: (OrderCloser & { closer: Closer })[];
 };
 
+export type LeadWithDetails = Lead & {
+  leadClosers: (LeadCloser & { closer: Closer })[];
+};
+
 // Form schemas for validation
 export const createOrderFormSchema = z.object({
   title: z.string().min(1, "Order title is required"),
+  customerName: z.string().min(1, "Customer name is required"),
   orderDate: z.string(),
   totalAmountQar: z.string().min(1, "Total amount is required"),
   notes: z.string().optional(),
+  manufacturerType: z.enum(MANUFACTURER_TYPES),
+  manufacturerName: z.string().optional(),
+  manufacturerPricePerPiece: z.string().optional(),
   closerIds: z.array(z.number()).min(1, "At least one closer must be selected"),
   items: z.array(z.object({
     hoodieVariantId: z.number(),
@@ -157,3 +221,16 @@ export const createOrderFormSchema = z.object({
 });
 
 export type CreateOrderForm = z.infer<typeof createOrderFormSchema>;
+
+export const createLeadFormSchema = z.object({
+  customerName: z.string().min(1, "Customer name is required"),
+  contactInfo: z.string().optional(),
+  estimatedQuantity: z.number().optional(),
+  estimatedValue: z.string().optional(),
+  status: z.enum(LEAD_STATUSES),
+  notes: z.string().optional(),
+  followUpDate: z.string().optional(),
+  closerIds: z.array(z.number()).min(1, "At least one team member must be assigned"),
+});
+
+export type CreateLeadForm = z.infer<typeof createLeadFormSchema>;

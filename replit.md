@@ -4,12 +4,12 @@ Internal business dashboard for the Amber Loom clothing brand.
 
 ## Overview
 
-A clean, modern dashboard app for managing hoodie inventory, tracking orders, and monitoring sales performance. Built for personal use - no authentication required.
+A clean, modern dashboard app for managing hoodie inventory, tracking orders, managing leads, and monitoring sales performance. Built for personal use - no authentication required.
 
 ## Tech Stack
 
 - **Frontend**: React + TypeScript + Vite
-- **Styling**: Tailwind CSS with custom amber/warm theme
+- **Styling**: Tailwind CSS with professional color palette
 - **Backend**: Express.js with Drizzle ORM
 - **Database**: PostgreSQL (Neon-backed via Replit)
 - **Charts**: Recharts for data visualization
@@ -19,20 +19,23 @@ A clean, modern dashboard app for managing hoodie inventory, tracking orders, an
 ### Tables
 - `hoodie_variants` - Color variants (Black Noir, Alabaster White, Maroon, Navy Blue)
 - `inventory` - Stock levels per variant and size (XS-XXL)
-- `orders` - Order records with totals in QAR
+- `orders` - Order records with customer name, manufacturer info, totals in QAR
 - `order_items` - Line items for each order
-- `closers` - Sales team members (Ishaq, Talha, Tamim, Jakub)
+- `closers` - Sales team members (Ishaq, Talha, Tamim, Yaqoob)
 - `order_closers` - Many-to-many linking orders to closers
+- `leads` - Lead/prospect records with status tracking
+- `lead_closers` - Many-to-many linking leads to assigned team members
 
 ## Features
 
 ### Dashboard
-- Total stock metrics with embroidered/plain breakdown
-- Revenue and order counts for 30 days, 6 months, 12 months
+- Total stock, orders, revenue, and average order value metrics
+- Time period selector (30 days, 6 months, 12 months)
 - Interactive bar chart showing inventory by color and size
-- Pie chart for embroidered vs plain stock
-- Closer performance chart showing revenue and hoodie counts
-- Click on chart bars to view detailed stock breakdown per variant
+- Team performance section with progress bars and top performer highlight
+- Lead pipeline visualization with status breakdown and estimated value
+- Quick stock overview cards with size breakdown per variant
+- Professional color palette: Blue (#3B82F6), Green (#10B981), Orange (#F59E0B), Red (#EF4444), Purple (#8B5CF6), Pink (#EC4899)
 
 ### Inventory Page
 - Full inventory table with filters by color, embroidery, and size
@@ -41,11 +44,34 @@ A clean, modern dashboard app for managing hoodie inventory, tracking orders, an
 
 ### Orders Page
 - Create new orders with multiple line items
+- Customer name (required field)
+- Manufacturer tracking: In-house or Outside manufacturer
+- Optional manufacturer name and price per piece for external orders
 - Select hoodie variant, size, quantity, and embroidery option
 - Multi-select closers for each order
 - Stock validation prevents orders exceeding available inventory
 - Automatic inventory sync when orders are created
+- Search and sort functionality (by date, amount, customer name)
 - Recent orders list with expandable item details
+
+### Leads Page
+- Full CRM-style lead management
+- Lead status tracking: New, Contacted, Negotiating, Won, Lost
+- Estimated quantity and value tracking
+- Follow-up date scheduling
+- Team member assignment
+- Search and filter by status
+- Inline status updates
+
+## Technical Details
+
+### Closer Statistics
+- Revenue and hoodies are distributed equally among closers on the same order
+- Example: 10 hoodies with 2 closers = 5 hoodies credited to each
+
+### Aggregation Logic
+- Uses nested Map structure (Map<variantId, Map<size, quantity>>) for safe aggregation
+- Prevents duplicate line items from bypassing stock limits
 
 ## Running the App
 
@@ -66,7 +92,7 @@ npm run db:push    # Push schema changes to database
 ```
 client/src/
 ├── components/     # Reusable UI components
-├── pages/          # Dashboard, Inventory, Orders pages
+├── pages/          # Dashboard, Inventory, Orders, Leads pages
 ├── hooks/          # Custom React hooks
 └── lib/            # Query client and utilities
 
@@ -82,10 +108,13 @@ shared/
 
 ## API Endpoints
 
-- `GET /api/dashboard` - Dashboard metrics
+- `GET /api/dashboard` - Dashboard metrics including lead stats
 - `GET /api/hoodie-variants` - All variants
 - `GET /api/inventory` - All inventory with variants
 - `PATCH /api/inventory/:id` - Update stock quantity
 - `GET /api/closers` - All closers
 - `GET /api/orders` - All orders with details
 - `POST /api/orders` - Create order with validation
+- `GET /api/leads` - All leads with details
+- `POST /api/leads` - Create new lead
+- `PATCH /api/leads/:id` - Update lead

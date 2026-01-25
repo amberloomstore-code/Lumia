@@ -10,6 +10,11 @@ import {
   Users,
   Award,
   Target,
+  UserPlus,
+  Phone,
+  MessageSquare,
+  CheckCircle,
+  XCircle,
 } from "lucide-react";
 import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card";
 import { Button } from "@/components/ui/button";
@@ -54,18 +59,27 @@ interface DashboardMetrics {
     totalHoodies: number;
     orderCount: number;
   }[];
+  leadStats: {
+    total: number;
+    new: number;
+    contacted: number;
+    negotiating: number;
+    won: number;
+    lost: number;
+    estimatedPipelineValue: number;
+  };
 }
 
 const INVENTORY_COLORS = {
-  XS: "#D4A574",
-  S: "#C49A6C",
-  M: "#B08D65",
-  L: "#9C7F5E",
-  XL: "#887157",
-  XXL: "#746350",
+  XS: "#3B82F6",
+  S: "#10B981",
+  M: "#F59E0B",
+  L: "#EF4444",
+  XL: "#8B5CF6",
+  XXL: "#EC4899",
 };
 
-const TEAM_COLORS = ["#C49A6C", "#8B7355", "#A0522D", "#B8860B"];
+const TEAM_COLORS = ["#3B82F6", "#10B981", "#F59E0B", "#8B5CF6"];
 
 export default function Dashboard() {
   const [, navigate] = useLocation();
@@ -135,6 +149,8 @@ export default function Dashboard() {
   const totalTeamRevenue = teamStats.reduce((sum, s) => sum + s.totalRevenue, 0);
   const totalTeamHoodies = teamStats.reduce((sum, s) => sum + s.totalHoodies, 0);
 
+  const leadStats = dashboardData?.leadStats;
+
   return (
     <div className="p-6 space-y-6 max-w-[1600px] mx-auto">
       <div className="flex flex-col sm:flex-row sm:items-center sm:justify-between gap-4">
@@ -144,14 +160,25 @@ export default function Dashboard() {
             Amber Loom inventory & performance overview
           </p>
         </div>
-        <Button 
-          onClick={() => navigate("/orders")} 
-          className="gap-2"
-          data-testid="button-new-order"
-        >
-          <Plus className="h-4 w-4" />
-          New Order
-        </Button>
+        <div className="flex gap-2">
+          <Button 
+            variant="outline"
+            onClick={() => navigate("/leads")} 
+            className="gap-2"
+            data-testid="button-new-lead"
+          >
+            <UserPlus className="h-4 w-4" />
+            Add Lead
+          </Button>
+          <Button 
+            onClick={() => navigate("/orders")} 
+            className="gap-2"
+            data-testid="button-new-order"
+          >
+            <Plus className="h-4 w-4" />
+            New Order
+          </Button>
+        </div>
       </div>
 
       <div className="flex items-center gap-3">
@@ -280,14 +307,14 @@ export default function Dashboard() {
             ) : teamStats.length > 0 ? (
               <>
                 {topPerformer && (
-                  <div className="flex items-center gap-3 p-3 rounded-lg bg-primary/5 border border-primary/10">
-                    <div className="h-9 w-9 rounded-full bg-primary/10 flex items-center justify-center">
-                      <Award className="h-4 w-4 text-primary" />
+                  <div className="flex items-center gap-3 p-3 rounded-lg bg-blue-50 border border-blue-100">
+                    <div className="h-9 w-9 rounded-full bg-blue-100 flex items-center justify-center">
+                      <Award className="h-4 w-4 text-blue-600" />
                     </div>
                     <div className="flex-1 min-w-0">
                       <div className="flex items-center gap-2">
                         <span className="text-sm font-medium truncate">{topPerformer.closerName}</span>
-                        <Badge variant="secondary" className="text-[10px] px-1.5 py-0">Top</Badge>
+                        <Badge variant="secondary" className="text-[10px] px-1.5 py-0 bg-blue-100 text-blue-700">Top</Badge>
                       </div>
                       <p className="text-xs text-muted-foreground">
                         {topPerformer.totalRevenue.toLocaleString()} QAR · {topPerformer.totalHoodies} hoodies
@@ -350,37 +377,123 @@ export default function Dashboard() {
         </Card>
       </div>
 
-      <div className="grid grid-cols-2 md:grid-cols-4 gap-4">
-        {dashboardData?.inventoryByVariant.map((variant) => (
-          <Card 
-            key={variant.variantId}
-            className="hover-elevate cursor-pointer transition-all"
-            onClick={() => handleVariantClick(variant.variantName)}
-            data-testid={`card-variant-${variant.variantId}`}
-          >
-            <CardContent className="p-4">
-              <div className="flex items-center justify-between mb-2">
-                <span className="text-sm font-medium truncate">{variant.variantName}</span>
-                <Badge variant="outline" className="text-xs tabular-nums">
-                  {variant.total}
-                </Badge>
-              </div>
-              <div className="flex gap-1">
-                {Object.entries(variant.sizeBreakdown).map(([size, qty]) => (
-                  <div 
-                    key={size}
-                    className="flex-1 text-center"
-                  >
-                    <div className="text-[10px] text-muted-foreground">{size}</div>
-                    <div className={`text-xs font-medium tabular-nums ${qty === 0 ? 'text-destructive' : qty < 5 ? 'text-amber-600' : ''}`}>
-                      {qty}
+      <div className="grid grid-cols-1 lg:grid-cols-2 gap-6">
+        <Card>
+          <CardHeader className="pb-2">
+            <div className="flex items-center justify-between">
+              <CardTitle className="text-base font-medium flex items-center gap-2">
+                <UserPlus className="h-4 w-4 text-muted-foreground" />
+                Lead Pipeline
+              </CardTitle>
+              <Button variant="ghost" size="sm" onClick={() => navigate("/leads")} data-testid="link-view-leads">
+                View All
+              </Button>
+            </div>
+          </CardHeader>
+          <CardContent>
+            {dashboardLoading ? (
+              <Skeleton className="h-[150px] w-full" />
+            ) : leadStats ? (
+              <div className="space-y-4">
+                <div className="grid grid-cols-5 gap-2">
+                  <div className="text-center p-2 rounded-lg bg-blue-50 border border-blue-100">
+                    <div className="flex items-center justify-center mb-1">
+                      <UserPlus className="h-3.5 w-3.5 text-blue-600" />
                     </div>
+                    <div className="text-lg font-semibold text-blue-700">{leadStats.new}</div>
+                    <div className="text-[10px] text-blue-600">New</div>
                   </div>
-                ))}
+                  <div className="text-center p-2 rounded-lg bg-yellow-50 border border-yellow-100">
+                    <div className="flex items-center justify-center mb-1">
+                      <Phone className="h-3.5 w-3.5 text-yellow-600" />
+                    </div>
+                    <div className="text-lg font-semibold text-yellow-700">{leadStats.contacted}</div>
+                    <div className="text-[10px] text-yellow-600">Contacted</div>
+                  </div>
+                  <div className="text-center p-2 rounded-lg bg-purple-50 border border-purple-100">
+                    <div className="flex items-center justify-center mb-1">
+                      <MessageSquare className="h-3.5 w-3.5 text-purple-600" />
+                    </div>
+                    <div className="text-lg font-semibold text-purple-700">{leadStats.negotiating}</div>
+                    <div className="text-[10px] text-purple-600">Negotiating</div>
+                  </div>
+                  <div className="text-center p-2 rounded-lg bg-green-50 border border-green-100">
+                    <div className="flex items-center justify-center mb-1">
+                      <CheckCircle className="h-3.5 w-3.5 text-green-600" />
+                    </div>
+                    <div className="text-lg font-semibold text-green-700">{leadStats.won}</div>
+                    <div className="text-[10px] text-green-600">Won</div>
+                  </div>
+                  <div className="text-center p-2 rounded-lg bg-red-50 border border-red-100">
+                    <div className="flex items-center justify-center mb-1">
+                      <XCircle className="h-3.5 w-3.5 text-red-600" />
+                    </div>
+                    <div className="text-lg font-semibold text-red-700">{leadStats.lost}</div>
+                    <div className="text-[10px] text-red-600">Lost</div>
+                  </div>
+                </div>
+                <div className="flex items-center justify-between p-3 rounded-lg bg-muted/50">
+                  <div>
+                    <div className="text-sm font-medium">Pipeline Value</div>
+                    <div className="text-xs text-muted-foreground">Active leads estimated value</div>
+                  </div>
+                  <div className="text-xl font-semibold tabular-nums">
+                    {leadStats.estimatedPipelineValue.toLocaleString()} QAR
+                  </div>
+                </div>
               </div>
-            </CardContent>
-          </Card>
-        ))}
+            ) : (
+              <div className="h-[150px] flex flex-col items-center justify-center text-center">
+                <UserPlus className="h-8 w-8 text-muted-foreground/50 mb-2" />
+                <p className="text-sm text-muted-foreground">No leads yet</p>
+                <Button variant="link" size="sm" onClick={() => navigate("/leads")}>
+                  Add your first lead
+                </Button>
+              </div>
+            )}
+          </CardContent>
+        </Card>
+
+        <Card>
+          <CardHeader className="pb-2">
+            <CardTitle className="text-base font-medium flex items-center gap-2">
+              <Package className="h-4 w-4 text-muted-foreground" />
+              Quick Stock Overview
+            </CardTitle>
+          </CardHeader>
+          <CardContent>
+            <div className="grid grid-cols-2 gap-3">
+              {dashboardData?.inventoryByVariant.map((variant) => (
+                <div 
+                  key={variant.variantId}
+                  className="p-3 rounded-lg border hover-elevate cursor-pointer transition-all"
+                  onClick={() => handleVariantClick(variant.variantName)}
+                  data-testid={`card-variant-${variant.variantId}`}
+                >
+                  <div className="flex items-center justify-between mb-2">
+                    <span className="text-sm font-medium truncate">{variant.variantName}</span>
+                    <Badge variant="outline" className="text-xs tabular-nums">
+                      {variant.total}
+                    </Badge>
+                  </div>
+                  <div className="flex gap-1">
+                    {Object.entries(variant.sizeBreakdown).map(([size, qty]) => (
+                      <div 
+                        key={size}
+                        className="flex-1 text-center"
+                      >
+                        <div className="text-[10px] text-muted-foreground">{size}</div>
+                        <div className={`text-xs font-medium tabular-nums ${qty === 0 ? 'text-destructive' : qty < 5 ? 'text-amber-600' : ''}`}>
+                          {qty}
+                        </div>
+                      </div>
+                    ))}
+                  </div>
+                </div>
+              ))}
+            </div>
+          </CardContent>
+        </Card>
       </div>
 
       <VariantDetailModal

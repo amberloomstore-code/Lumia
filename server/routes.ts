@@ -1,7 +1,7 @@
 import type { Express } from "express";
 import { createServer, type Server } from "http";
 import { storage } from "./storage";
-import { createOrderFormSchema, SIZES } from "@shared/schema";
+import { createOrderFormSchema, createLeadFormSchema, SIZES } from "@shared/schema";
 import { z } from "zod";
 
 export async function registerRoutes(
@@ -89,7 +89,6 @@ export async function registerRoutes(
 
   app.post("/api/orders", async (req, res) => {
     try {
-      // Validate request body
       const parseResult = createOrderFormSchema.safeParse(req.body);
       if (!parseResult.success) {
         return res.status(400).json({
@@ -101,7 +100,6 @@ export async function registerRoutes(
       const data = parseResult.data;
 
       // Aggregate items by (variantId, size) to handle duplicate entries
-      // Use nested Map for safety (no string parsing issues)
       const aggregatedItems = new Map<number, Map<string, {
         hoodieVariantId: number;
         size: string;
@@ -150,9 +148,13 @@ export async function registerRoutes(
       // Create order with transaction
       const result = await storage.createOrderWithTransaction({
         title: data.title,
+        customerName: data.customerName,
         totalAmountQar: data.totalAmountQar,
         orderDate: new Date(data.orderDate),
         notes: data.notes || null,
+        manufacturerType: data.manufacturerType,
+        manufacturerName: data.manufacturerName || null,
+        manufacturerPricePerPiece: data.manufacturerPricePerPiece || null,
         items: data.items,
         closerIds: data.closerIds,
       });
@@ -161,6 +163,70 @@ export async function registerRoutes(
     } catch (error) {
       console.error("Error creating order:", error);
       res.status(500).json({ message: "Failed to create order" });
+    }
+  });
+
+  // Leads
+  app.get("/api/leads", async (req, res) => {
+    try {
+      const leads = await storage.getLeads();
+      res.json(leads);
+    } catch (error) {
+      console.error("Error fetching leads:", error);
+      res.status(500).json({ message: "Failed to fetch leads" });
+    }
+  });
+
+  app.post("/api/leads", async (req, res) => {
+    try {
+      const parseResult = createLeadFormSchema.safeParse(req.body);
+      if (!parseResult.success) {
+        return res.status(400).json({
+          message: "Invalid lead data",
+          errors: parseResult.error.flatten(),
+        });
+      }
+
+      const data = parseResult.data;
+
+      const result = await storage.createLeadWithTransaction({
+        customerName: data.customerName,
+        contactInfo: data.contactInfo || null,
+        estimatedQuantity: data.estimatedQuantity || null,
+        estimatedValue: data.estimatedValue || null,
+        status: data.status,
+        notes: data.notes || null,
+        followUpDate: data.followUpDate ? new Date(data.followUpDate) : null,
+        closerIds: data.closerIds,
+      });
+
+      res.status(201).json(result);
+    } catch (error) {
+      console.error("Error creating lead:", error);
+      res.status(500).json({ message: "Failed to create lead" });
+    }
+  });
+
+  app.patch("/api/leads/:id", async (req, res) => {
+    try {
+      const id = parseInt(req.params.id, 10);
+      const data = req.body;
+
+      const result = await storage.updateLeadWithTransaction(id, {
+        customerName: data.customerName,
+        contactInfo: data.contactInfo,
+        estimatedQuantity: data.estimatedQuantity,
+        estimatedValue: data.estimatedValue,
+        status: data.status,
+        notes: data.notes,
+        followUpDate: data.followUpDate ? new Date(data.followUpDate) : undefined,
+        closerIds: data.closerIds,
+      });
+
+      res.json(result);
+    } catch (error) {
+      console.error("Error updating lead:", error);
+      res.status(500).json({ message: "Failed to update lead" });
     }
   });
 
