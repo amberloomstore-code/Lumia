@@ -1,0 +1,140 @@
+Paste this into Replit as your first instruction to the Agent:
+
+***
+
+You are building a small internal business dashboard web app for a clothing brand called **Amber Loom**.  
+The app is for my personal use only, so keep it simple: no authentication, no multi‑user accounts, no marketing pages. Just a clean, modern dashboard UI plus a Supabase backend.
+
+## Tech stack and project setup
+
+- Use: React + TypeScript + Vite (or Next.js if you strongly prefer), Tailwind CSS (or an equivalent modern utility/CSS solution), and Supabase (PostgreSQL) as the backend.  
+- The app must be fully responsive, light theme only, with a modern, premium look: good typography, spacing, and simple but elegant charts.  
+- Keep the codebase well‑structured: separate components, hooks, and services.
+
+### Supabase schema
+
+Create a Supabase database with at least these tables and fields (you can add sensible technical fields like ids, timestamps):
+
+1. `hoodie_variants`  
+   - `id` (PK)  
+   - `name` (text) – examples: `"Black Noir"`, `"Alabaster White"`, `"Maroon"`, `"Navy Blue"`  
+   - `color` (text)  
+   - `is_embroidered` (boolean)  
+   - optional: `base_price` (numeric)
+
+2. `inventory`  
+   - `id` (PK)  
+   - `hoodie_variant_id` (FK → hoodie_variants.id)  
+   - `size` (text enum: `XS`, `S`, `M`, `L`, `XL`, `XXL`)  
+   - `quantity_in_stock` (integer, non‑negative)
+
+3. `orders`  
+   - `id` (PK)  
+   - `title` (text) – short human‑readable description of the order  
+   - `total_amount_qar` (numeric)  
+   - `order_date` (timestamptz)  
+   - `notes` (text, nullable)
+
+4. `order_items`  
+   - `id` (PK)  
+   - `order_id` (FK → orders.id)  
+   - `hoodie_variant_id` (FK → hoodie_variants.id)  
+   - `size` (text enum as above)  
+   - `quantity` (integer, positive)  
+   - `is_embroidered` (boolean) – this should normally match the variant but allow override in case of special cases.
+
+5. `closers`  
+   - `id` (PK)  
+   - `name` (text) – one of: `"Ishaq"`, `"Talha"`, `"Tamim"`, `"Jakub"`
+
+6. `order_closers` (many‑to‑many between orders and closers)  
+   - `id` (PK)  
+   - `order_id` (FK → orders.id)  
+   - `closer_id` (FK → closers.id)  
+   - optional: `contribution_share` (numeric or integer percentage, default 1.0 or null)
+
+The app logic must keep `inventory.quantity_in_stock` in sync when orders are created: when a new order with items is saved, subtract the quantities from the corresponding inventory rows (variant + size). If the requested quantity exceeds available stock, show a clear validation error and do **not** save the order.
+
+## Pages / main views
+
+Design a simple layout with a left sidebar and a top bar:
+
+1. **Dashboard (Home)**  
+   - Show high‑level metrics and cards:
+     - Total hoodies in stock (all colors and sizes).  
+     - Total embroidered vs non‑embroidered pieces in stock.  
+     - Number of orders fulfilled in the last:
+       - 30 days  
+       - 6 months  
+       - 12 months  
+     - Total revenue (sum of `total_amount_qar`) for the same periods.  
+   - Include interactive charts:
+     - Bar chart or stacked bar: inventory by color and size (XS–XXL).  
+     - Pie / donut chart: proportion of embroidered vs non‑embroidered in stock.  
+     - Bar chart per closer (Ishaq, Talha, Tamim, Jakub): total revenue they contributed to, and total hoodie count of orders they are tagged on.  
+   - If I click on a color (for example `"Black Noir"`) in either a card or chart, show a panel or modal summarizing:
+     - Stock per size for that color.  
+     - How many are embroidered vs non‑embroidered for that color.
+
+2. **Inventory page**  
+   - Table view of inventory by variant and size:
+     - Columns: Color/variant name, Embroidered (Yes/No), Size, Quantity in stock.  
+   - Provide filters:
+     - Filter by color/variant.  
+     - Filter by embroidered vs non‑embroidered.  
+     - Filter by size.  
+   - Allow inline editing of stock quantities (e.g., adjusting a specific size count) with validation (no negative numbers).  
+   - Optional: simple “Adjust stock” modal with reason field (not required for v1, but structure code so it can be added).
+
+3. **New Order / Orders page**  
+   - A form to create a new order:
+     - Fields:
+       - Order title (text)  
+       - Order date (default to today)  
+       - One or more line items. Each line item should capture:
+         - Hoodie variant (dropdown with the four color names)  
+         - Is embroidered (checkbox or dropdown; default to the hoodie variant’s default)  
+         - Size (XS, S, M, L, XL, XXL)  
+         - Quantity  
+       - Closers: multi‑select from `Ishaq`, `Talha`, `Tamim`, `Jakub` (at least one must be selectable).  
+       - Calculated total amount (either manually entered or computed as `quantity × price`, where price can default from variant/base price; for now we can treat `total_amount_qar` as a form field).  
+     - When the form is submitted:
+       - Validate against current inventory.  
+       - If valid:
+         - Create rows in `orders`, `order_items`, and `order_closers`.  
+         - Update `inventory.quantity_in_stock` by subtracting the requested quantities.  
+       - If not valid, show clear inline errors (e.g., “Not enough stock for Black Noir, size M. Available: 4, requested: 7.”).
+   - Below or on a separate tab, show a list of recent orders with:
+     - Order title, date, total amount.  
+     - Total hoodie count.  
+     - Badges for associated closers.  
+     - An optional detail drawer that shows per‑item breakdown (variant, size, quantity, embroidered).
+
+## UX and design requirements
+
+- Light theme only, with a modern, clean, premium feel.  
+- Use a clear, modern font and consistent spacing.  
+- Interactive charts should use a clean charting library (Recharts, Chart.js, or similar).  
+- Avoid clutter: use cards, tabs, and accordions where needed.  
+- Make all views responsive and pleasant to use on both laptop and mobile.
+
+## Implementation details and expectations
+
+- Use Supabase client for all data fetching/mutations. Keep database logic in a dedicated `services` or `lib` folder.  
+- Add simple loading and error states for all data‑fetching components.  
+- Factor code into reusable UI components: cards, charts, tables, filters, and forms.  
+- Ensure there are no obvious runtime errors or TypeScript issues.  
+- Include basic seed/sample data for:
+  - The four hoodie variants.  
+  - A few rows of inventory per size.  
+  - A couple of example orders with different colors, sizes, embroidery options, and different closers.
+
+## What to do now
+
+1. Scaffold the full project (front‑end + Supabase integration).  
+2. Create the Supabase schema and any seed scripts or instructions.  
+3. Implement the three main views: Dashboard, Inventory, and Orders (with New Order form).  
+4. Wire up the metrics, charts, and inventory updates so all numbers stay consistent.  
+5. Add clear instructions in a `README.md` on how to run the app locally and how to connect it to my Supabase project (environment variables, etc.).
+
+If anything is unclear, first propose a short plan and schema in the project and then implement it step by step.
