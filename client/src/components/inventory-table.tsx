@@ -24,6 +24,7 @@ import { useToast } from "@/hooks/use-toast";
 import { apiRequest } from "@/lib/queryClient";
 import type { InventoryWithVariant, HoodieVariant } from "@shared/schema";
 import { SIZES } from "@shared/schema";
+import { AuditInfo } from "@/components/audit-info";
 
 interface InventoryTableProps {
   inventory: InventoryWithVariant[];
@@ -170,13 +171,14 @@ export function InventoryTable({
               <TableHead>Embroidered</TableHead>
               <TableHead>Size</TableHead>
               <TableHead className="text-right">Quantity</TableHead>
+              <TableHead>Last Updated</TableHead>
               <TableHead className="w-[100px]">Actions</TableHead>
             </TableRow>
           </TableHeader>
           <TableBody>
             {filteredInventory.length === 0 ? (
               <TableRow>
-                <TableCell colSpan={5} className="text-center text-muted-foreground py-8">
+                <TableCell colSpan={6} className="text-center text-muted-foreground py-8">
                   No inventory items found
                 </TableCell>
               </TableRow>
@@ -228,6 +230,13 @@ export function InventoryTable({
                         {item.quantityInStock}
                       </span>
                     )}
+                  </TableCell>
+                  <TableCell>
+                    <AuditInfo
+                      updatedAt={item.updatedAt}
+                      lastEditedBy={item.lastEditedBy}
+                      variant="compact"
+                    />
                   </TableCell>
                   <TableCell>
                     {editingId === item.id ? (

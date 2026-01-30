@@ -2,61 +2,65 @@
 @tailwind components;
 @tailwind utilities;
 
-/* LIGHT MODE - Amber Loom Premium Theme */
+/* LIGHT MODE - Amberloom Brand Theme */
 :root {
-  --button-outline: rgba(0,0,0, .10);
-  --badge-outline: rgba(0,0,0, .05);
+  /* Amberloom Brand Colors */
+  --brand-primary: #160B0A;
+  --brand-text: #F4E9DF;
+
+  --button-outline: rgba(22, 11, 10, .10);
+  --badge-outline: rgba(22, 11, 10, .05);
 
   --opaque-button-border-intensity: -8;
 
-  --elevate-1: rgba(0,0,0, .03);
-  --elevate-2: rgba(0,0,0, .08);
+  --elevate-1: rgba(22, 11, 10, .03);
+  --elevate-2: rgba(22, 11, 10, .08);
 
   --background: 40 20% 98%;
-  --foreground: 30 10% 15%;
+  --foreground: 10 30% 5%;
 
-  --border: 35 15% 88%;
+  --border: 10 15% 88%;
 
   --card: 0 0% 100%;
-  --card-foreground: 30 10% 15%;
-  --card-border: 35 15% 90%;
+  --card-foreground: 10 30% 5%;
+  --card-border: 10 15% 90%;
 
-  --sidebar: 35 20% 96%;
-  --sidebar-foreground: 30 10% 25%;
-  --sidebar-border: 35 15% 88%;
+  --sidebar: 32 25% 96%;
+  --sidebar-foreground: 10 30% 10%;
+  --sidebar-border: 10 15% 88%;
 
-  --sidebar-primary: 28 85% 55%;
-  --sidebar-primary-foreground: 0 0% 100%;
+  --sidebar-primary: 10 30% 5%;
+  --sidebar-primary-foreground: 32 45% 94%;
 
-  --sidebar-accent: 35 25% 92%;
-  --sidebar-accent-foreground: 30 10% 20%;
+  --sidebar-accent: 32 20% 92%;
+  --sidebar-accent-foreground: 10 30% 10%;
 
-  --sidebar-ring: 28 85% 55%;
+  --sidebar-ring: 10 30% 5%;
 
   --popover: 0 0% 100%;
-  --popover-foreground: 30 10% 15%;
-  --popover-border: 35 15% 88%;
+  --popover-foreground: 10 30% 5%;
+  --popover-border: 10 15% 88%;
 
-  --primary: 28 85% 55%;
-  --primary-foreground: 0 0% 100%;
+  --primary: 10 30% 5%;
+  --primary-foreground: 32 45% 94%;
 
-  --secondary: 35 20% 92%;
-  --secondary-foreground: 30 10% 25%;
+  --secondary: 32 20% 92%;
+  --secondary-foreground: 10 30% 10%;
 
-  --muted: 35 15% 94%;
-  --muted-foreground: 30 8% 45%;
+  --muted: 32 15% 94%;
+  --muted-foreground: 10 20% 45%;
 
-  --accent: 35 25% 92%;
-  --accent-foreground: 30 10% 20%;
+  --accent: 32 20% 92%;
+  --accent-foreground: 10 30% 10%;
 
   --destructive: 0 72% 51%;
   --destructive-foreground: 0 0% 100%;
 
-  --input: 35 15% 85%;
-  --ring: 28 85% 55%;
+  --input: 10 15% 85%;
+  --ring: 10 30% 5%;
 
-  --chart-1: 28 85% 55%;
-  --chart-2: 200 70% 50%;
+  --chart-1: 10 30% 5%;
+  --chart-2: 25 45% 50%;
   --chart-3: 150 60% 45%;
   --chart-4: 280 65% 60%;
   --chart-5: 340 75% 55%;
@@ -150,8 +154,8 @@
   --input: 30 10% 25%;
   --ring: 28 85% 55%;
 
-  --chart-1: 28 85% 55%;
-  --chart-2: 200 70% 50%;
+  --chart-1: 10 30% 5%;
+  --chart-2: 25 45% 50%;
   --chart-3: 150 60% 45%;
   --chart-4: 280 65% 60%;
   --chart-5: 340 75% 55%;

@@ -20,6 +20,7 @@ import { Skeleton } from "@/components/ui/skeleton";
 import { Badge } from "@/components/ui/badge";
 import { MetricCard } from "@/components/metric-card";
 import { VariantDetailModal } from "@/components/variant-detail-modal";
+import { cn } from "@/lib/utils";
 import {
   BarChart,
   Bar,
@@ -67,13 +68,13 @@ interface DashboardMetrics {
 const INVENTORY_COLORS = {
   XS: "#3B82F6",
   S: "#10B981",
-  M: "#F59E0B",
+  M: "#160B0A",
   L: "#EF4444",
   XL: "#8B5CF6",
   XXL: "#EC4899",
 };
 
-const TEAM_COLORS = ["#3B82F6", "#10B981", "#F59E0B", "#8B5CF6"];
+const TEAM_COLORS = ["#160B0A", "#10B981", "#3B82F6", "#8B5CF6"];
 
 export default function Dashboard() {
   const [, navigate] = useLocation();
@@ -125,16 +126,30 @@ export default function Dashboard() {
     }
   };
 
-  const inventoryChartData = dashboardData?.inventoryByVariant.map((item) => ({
-    name: item.variantName,
-    XS: item.sizeBreakdown["XS"] || 0,
-    S: item.sizeBreakdown["S"] || 0,
-    M: item.sizeBreakdown["M"] || 0,
-    L: item.sizeBreakdown["L"] || 0,
-    XL: item.sizeBreakdown["XL"] || 0,
-    XXL: item.sizeBreakdown["XXL"] || 0,
-    total: item.total,
-  }));
+  // Stock Liability calculation
+  // Embroidered: 92 QAR per piece, Non-embroidered: 62.5 QAR per piece
+  const getStockLiability = () => {
+    if (!dashboardData) return 0;
+    const embroideredValue = dashboardData.embroideredStock * 92;
+    const nonEmbroideredValue = dashboardData.nonEmbroideredStock * 62.5;
+    return embroideredValue + nonEmbroideredValue;
+  };
+
+  const inventoryChartData = dashboardData?.inventoryByVariant.map((item) => {
+    // Shorten variant names: "Mocha Mousse Embroidered" -> "Mocha Mousse"
+    const displayName = item.variantName.replace(/ Embroidered$/i, '').replace(/ Classic$/i, '');
+    return {
+      name: displayName,
+      fullName: item.variantName, // Keep full name for click handling
+      XS: item.sizeBreakdown["XS"] || 0,
+      S: item.sizeBreakdown["S"] || 0,
+      M: item.sizeBreakdown["M"] || 0,
+      L: item.sizeBreakdown["L"] || 0,
+      XL: item.sizeBreakdown["XL"] || 0,
+      XXL: item.sizeBreakdown["XXL"] || 0,
+      total: item.total,
+    };
+  });
 
   const teamStats = dashboardData?.closerStats || [];
   const topPerformer = teamStats.length > 0 
@@ -212,12 +227,12 @@ export default function Dashboard() {
           testId="metric-revenue"
         />
         <MetricCard
-          title="Avg Order Value"
-          value={getOrders() > 0 ? `${Math.round(getRevenue() / getOrders()).toLocaleString()} QAR` : "0 QAR"}
-          subtitle="Per order"
+          title="Stock Liability"
+          value={`${getStockLiability().toLocaleString()} QAR`}
+          subtitle="Total inventory value"
           icon={TrendingUp}
           isLoading={dashboardLoading}
-          testId="metric-avg-order"
+          testId="metric-stock-liability"
         />
       </div>
 
@@ -237,8 +252,8 @@ export default function Dashboard() {
                 <BarChart
                   data={inventoryChartData}
                   onClick={(data) => {
-                    if (data?.activeLabel) {
-                      handleVariantClick(data.activeLabel);
+                    if (data?.activePayload?.[0]?.payload?.fullName) {
+                      handleVariantClick(data.activePayload[0].payload.fullName);
                     }
                   }}
                   margin={{ top: 10, right: 10, left: -10, bottom: 0 }}
@@ -371,105 +386,97 @@ export default function Dashboard() {
         </Card>
       </div>
 
-      <div className="grid grid-cols-1 lg:grid-cols-2 gap-6">
-        <Card>
-          <CardHeader className="pb-2">
-            <div className="flex items-center justify-between">
-              <CardTitle className="text-base font-medium flex items-center gap-2">
-                <UserPlus className="h-4 w-4 text-muted-foreground" />
-                Lead Pipeline
-              </CardTitle>
-              <Button variant="ghost" size="sm" onClick={() => navigate("/leads")} data-testid="link-view-leads">
-                View All
-              </Button>
-            </div>
-          </CardHeader>
-          <CardContent>
-            {dashboardLoading ? (
-              <Skeleton className="h-[120px] w-full" />
-            ) : leadStats ? (
-              <div className="space-y-4">
-                <div className="grid grid-cols-3 gap-3">
-                  <div className="text-center p-3 rounded-lg bg-blue-50 border border-blue-100">
-                    <div className="flex items-center justify-center mb-1">
-                      <MessageSquare className="h-4 w-4 text-blue-600" />
-                    </div>
-                    <div className="text-2xl font-semibold text-blue-700">{leadStats.talking}</div>
-                    <div className="text-xs text-blue-600">Talking</div>
-                  </div>
-                  <div className="text-center p-3 rounded-lg bg-purple-50 border border-purple-100">
-                    <div className="flex items-center justify-center mb-1">
-                      <ShoppingCart className="h-4 w-4 text-purple-600" />
-                    </div>
-                    <div className="text-2xl font-semibold text-purple-700">{leadStats.purchaseOrder}</div>
-                    <div className="text-xs text-purple-600">Purchase Order</div>
-                  </div>
-                  <div className="text-center p-3 rounded-lg bg-orange-50 border border-orange-100">
-                    <div className="flex items-center justify-center mb-1">
-                      <Package className="h-4 w-4 text-orange-600" />
-                    </div>
-                    <div className="text-2xl font-semibold text-orange-700">{leadStats.fulfilling}</div>
-                    <div className="text-xs text-orange-600">Fulfilling</div>
-                  </div>
-                </div>
-                <div className="flex items-center justify-between p-3 rounded-lg bg-muted/50">
-                  <div className="text-sm font-medium">Total Active Leads</div>
-                  <div className="text-xl font-semibold tabular-nums">{leadStats.total}</div>
-                </div>
-              </div>
-            ) : (
-              <div className="h-[150px] flex flex-col items-center justify-center text-center">
-                <UserPlus className="h-8 w-8 text-muted-foreground/50 mb-2" />
-                <p className="text-sm text-muted-foreground">No leads yet</p>
-                <Button variant="link" size="sm" onClick={() => navigate("/leads")}>
-                  Add your first lead
-                </Button>
-              </div>
-            )}
-          </CardContent>
-        </Card>
-
-        <Card>
-          <CardHeader className="pb-2">
-            <CardTitle className="text-base font-medium flex items-center gap-2">
-              <Package className="h-4 w-4 text-muted-foreground" />
-              Quick Stock Overview
-            </CardTitle>
-          </CardHeader>
-          <CardContent>
-            <div className="grid grid-cols-2 gap-3">
-              {dashboardData?.inventoryByVariant.map((variant) => (
-                <div 
-                  key={variant.variantId}
-                  className="p-3 rounded-lg border hover-elevate cursor-pointer transition-all"
-                  onClick={() => handleVariantClick(variant.variantName)}
-                  data-testid={`card-variant-${variant.variantId}`}
-                >
-                  <div className="flex items-center justify-between mb-2">
-                    <span className="text-sm font-medium truncate">{variant.variantName}</span>
-                    <Badge variant="outline" className="text-xs tabular-nums">
-                      {variant.total}
-                    </Badge>
-                  </div>
-                  <div className="flex gap-1">
-                    {Object.entries(variant.sizeBreakdown).map(([size, qty]) => (
-                      <div 
-                        key={size}
-                        className="flex-1 text-center"
-                      >
-                        <div className="text-[10px] text-muted-foreground">{size}</div>
-                        <div className={`text-xs font-medium tabular-nums ${qty === 0 ? 'text-destructive' : qty < 5 ? 'text-amber-600' : ''}`}>
-                          {qty}
+      <Card>
+        <CardHeader className="pb-2">
+          <CardTitle className="text-base font-medium flex items-center gap-2">
+            <Package className="h-4 w-4 text-muted-foreground" />
+            Detailed Stock Overview
+          </CardTitle>
+        </CardHeader>
+        <CardContent>
+          {dashboardLoading ? (
+            <Skeleton className="h-[400px] w-full" />
+          ) : (
+            <div className="overflow-x-auto">
+              <table className="w-full text-sm">
+                <thead>
+                  <tr className="border-b">
+                    <th className="text-left py-2 px-3 font-medium text-muted-foreground">Variant</th>
+                    <th className="text-center py-2 px-2 font-medium text-muted-foreground">XS</th>
+                    <th className="text-center py-2 px-2 font-medium text-muted-foreground">S</th>
+                    <th className="text-center py-2 px-2 font-medium text-muted-foreground">M</th>
+                    <th className="text-center py-2 px-2 font-medium text-muted-foreground">L</th>
+                    <th className="text-center py-2 px-2 font-medium text-muted-foreground">XL</th>
+                    <th className="text-center py-2 px-2 font-medium text-muted-foreground">XXL</th>
+                    <th className="text-right py-2 px-3 font-medium text-muted-foreground">Total</th>
+                  </tr>
+                </thead>
+                <tbody>
+                  {dashboardData?.inventoryByVariant.map((variant, idx) => (
+                    <tr
+                      key={variant.variantId}
+                      className={cn(
+                        "border-b hover:bg-muted/50 cursor-pointer transition-colors",
+                        idx % 2 === 0 && "bg-muted/20"
+                      )}
+                      onClick={() => handleVariantClick(variant.variantName)}
+                    >
+                      <td className="py-3 px-3 font-medium">
+                        <div className="flex items-center gap-2">
+                          <div
+                            className="h-3 w-3 rounded-full border flex-shrink-0"
+                            style={{ backgroundColor: variant.color }}
+                          />
+                          <span className="truncate">{variant.variantName}</span>
                         </div>
-                      </div>
-                    ))}
-                  </div>
-                </div>
-              ))}
+                      </td>
+                      {Object.entries(variant.sizeBreakdown).map(([size, qty]) => (
+                        <td key={size} className="text-center py-3 px-2 tabular-nums">
+                          <span className={cn(
+                            "font-medium",
+                            qty === 0 ? "text-destructive" : qty < 5 ? "text-amber-600" : ""
+                          )}>
+                            {qty}
+                          </span>
+                        </td>
+                      ))}
+                      <td className="text-right py-3 px-3 font-semibold tabular-nums">
+                        {variant.total}
+                      </td>
+                    </tr>
+                  ))}
+                </tbody>
+                <tfoot>
+                  <tr className="border-t-2 font-semibold bg-muted/30">
+                    <td className="py-3 px-3">Total</td>
+                    <td className="text-center py-3 px-2 tabular-nums">
+                      {dashboardData?.inventoryByVariant.reduce((sum, v) => sum + (v.sizeBreakdown["XS"] || 0), 0)}
+                    </td>
+                    <td className="text-center py-3 px-2 tabular-nums">
+                      {dashboardData?.inventoryByVariant.reduce((sum, v) => sum + (v.sizeBreakdown["S"] || 0), 0)}
+                    </td>
+                    <td className="text-center py-3 px-2 tabular-nums">
+                      {dashboardData?.inventoryByVariant.reduce((sum, v) => sum + (v.sizeBreakdown["M"] || 0), 0)}
+                    </td>
+                    <td className="text-center py-3 px-2 tabular-nums">
+                      {dashboardData?.inventoryByVariant.reduce((sum, v) => sum + (v.sizeBreakdown["L"] || 0), 0)}
+                    </td>
+                    <td className="text-center py-3 px-2 tabular-nums">
+                      {dashboardData?.inventoryByVariant.reduce((sum, v) => sum + (v.sizeBreakdown["XL"] || 0), 0)}
+                    </td>
+                    <td className="text-center py-3 px-2 tabular-nums">
+                      {dashboardData?.inventoryByVariant.reduce((sum, v) => sum + (v.sizeBreakdown["XXL"] || 0), 0)}
+                    </td>
+                    <td className="text-right py-3 px-3 tabular-nums">
+                      {dashboardData?.totalStock}
+                    </td>
+                  </tr>
+                </tfoot>
+              </table>
             </div>
-          </CardContent>
-        </Card>
-      </div>
+          )}
+        </CardContent>
+      </Card>
 
       <VariantDetailModal
         variant={selectedVariant}

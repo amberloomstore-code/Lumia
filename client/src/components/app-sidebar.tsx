@@ -3,6 +3,7 @@ import { LayoutDashboard, Package, ShoppingCart, UserPlus } from "lucide-react";
 import {
   Sidebar,
   SidebarContent,
+  SidebarFooter,
   SidebarGroup,
   SidebarGroupContent,
   SidebarGroupLabel,
@@ -11,6 +12,7 @@ import {
   SidebarMenuButton,
   SidebarMenuItem,
 } from "@/components/ui/sidebar";
+import { UserProfile } from "@/components/user-profile";
 
 const navItems = [
   {
@@ -42,9 +44,11 @@ export function AppSidebar() {
     <Sidebar>
       <SidebarHeader className="p-4">
         <div className="flex items-center gap-3">
-          <div className="flex h-10 w-10 items-center justify-center rounded-md bg-primary">
-            <span className="text-lg font-bold text-primary-foreground">AL</span>
-          </div>
+          <img
+            src="/logo.png"
+            alt="Amber Loom"
+            className="h-10 w-10 rounded-md object-cover"
+          />
           <div className="flex flex-col">
             <span className="text-lg font-semibold tracking-tight">Amber Loom</span>
             <span className="text-xs text-muted-foreground">Dashboard</span>
@@ -78,6 +82,9 @@ export function AppSidebar() {
           </SidebarGroupContent>
         </SidebarGroup>
       </SidebarContent>
+      <SidebarFooter className="border-t">
+        <UserProfile />
+      </SidebarFooter>
     </Sidebar>
   );
 }

@@ -19,6 +19,7 @@ import {
   CollapsibleTrigger,
 } from "@/components/ui/collapsible";
 import type { OrderWithDetails } from "@shared/schema";
+import { AuditInfo } from "@/components/audit-info";
 
 interface OrdersListProps {
   orders: OrderWithDetails[];
@@ -54,7 +55,7 @@ export function OrdersList({ orders, isLoading }: OrdersListProps) {
         order.customerName?.toLowerCase().includes(query) ||
         order.notes?.toLowerCase().includes(query) ||
         order.orderClosers.some((oc) => oc.closer.name.toLowerCase().includes(query)) ||
-        order.orderItems.some((item) => item.hoodieVariant.name.toLowerCase().includes(query)) ||
+        order.orderItems.some((item) => item.hoodieVariant?.name.toLowerCase().includes(query)) ||
         order.manufacturerName?.toLowerCase().includes(query)
       );
     }
@@ -235,10 +236,10 @@ export function OrdersList({ orders, isLoading }: OrdersListProps) {
                                 <div
                                   className="h-3 w-3 rounded-full border"
                                   style={{
-                                    backgroundColor: item.hoodieVariant.color,
+                                    backgroundColor: item.hoodieVariant?.color || '#888',
                                   }}
                                 />
-                                <span>{item.hoodieVariant.name}</span>
+                                <span>{item.hoodieVariant?.name || item.customVariantName || 'Custom'}</span>
                                 <Badge variant="outline" className="text-xs font-mono">
                                   {item.size}
                                 </Badge>
@@ -255,6 +256,14 @@ export function OrdersList({ orders, isLoading }: OrdersListProps) {
                             <span className="text-muted-foreground">Notes: </span>
                             {order.notes}
                           </div>
+                        )}
+                        {(order.updatedAt || order.lastEditedBy) && (
+                          <AuditInfo
+                            updatedAt={order.updatedAt}
+                            lastEditedBy={order.lastEditedBy}
+                            variant="compact"
+                            className="pt-2 border-t"
+                          />
                         )}
                       </div>
                     </CollapsibleContent>

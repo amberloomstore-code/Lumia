@@ -1,7 +1,23 @@
 import { sql, relations } from "drizzle-orm";
-import { pgTable, text, varchar, integer, boolean, numeric, timestamp } from "drizzle-orm/pg-core";
+import { pgTable, text, varchar, integer, boolean, numeric, timestamp, uuid } from "drizzle-orm/pg-core";
 import { createInsertSchema } from "drizzle-zod";
 import { z } from "zod";
+
+// Profiles table (linked to Supabase auth.users)
+export const profiles = pgTable("profiles", {
+  id: uuid("id").primaryKey(),
+  email: text("email").notNull(),
+  fullName: text("full_name").notNull(),
+  avatarUrl: text("avatar_url"),
+  createdAt: timestamp("created_at", { withTimezone: true }).defaultNow(),
+  updatedAt: timestamp("updated_at", { withTimezone: true }).defaultNow(),
+});
+
+export const profilesRelations = relations(profiles, ({ many }) => ({
+  editedOrders: many(orders),
+  editedInventory: many(inventory),
+  editedLeads: many(leads),
+}));
 
 // Size enum values
 export const SIZES = ["XS", "S", "M", "L", "XL", "XXL"] as const;
@@ -39,12 +55,18 @@ export const inventory = pgTable("inventory", {
   hoodieVariantId: integer("hoodie_variant_id").notNull().references(() => hoodieVariants.id),
   size: text("size").notNull().$type<Size>(),
   quantityInStock: integer("quantity_in_stock").notNull().default(0),
+  updatedAt: timestamp("updated_at", { withTimezone: true }).defaultNow(),
+  lastEditedByUserId: uuid("last_edited_by_user_id").references(() => profiles.id),
 });
 
 export const inventoryRelations = relations(inventory, ({ one }) => ({
   hoodieVariant: one(hoodieVariants, {
     fields: [inventory.hoodieVariantId],
     references: [hoodieVariants.id],
+  }),
+  lastEditedBy: one(profiles, {
+    fields: [inventory.lastEditedByUserId],
+    references: [profiles.id],
   }),
 }));
 
@@ -59,18 +81,25 @@ export const orders = pgTable("orders", {
   manufacturerType: text("manufacturer_type").notNull().default("in_house").$type<ManufacturerType>(),
   manufacturerName: text("manufacturer_name"),
   manufacturerPricePerPiece: numeric("manufacturer_price_per_piece", { precision: 10, scale: 2 }),
+  updatedAt: timestamp("updated_at", { withTimezone: true }).defaultNow(),
+  lastEditedByUserId: uuid("last_edited_by_user_id").references(() => profiles.id),
 });
 
-export const ordersRelations = relations(orders, ({ many }) => ({
+export const ordersRelations = relations(orders, ({ many, one }) => ({
   orderItems: many(orderItems),
   orderClosers: many(orderClosers),
+  lastEditedBy: one(profiles, {
+    fields: [orders.lastEditedByUserId],
+    references: [profiles.id],
+  }),
 }));
 
 // Order Items table
 export const orderItems = pgTable("order_items", {
   id: integer("id").primaryKey().generatedAlwaysAsIdentity(),
   orderId: integer("order_id").notNull().references(() => orders.id),
-  hoodieVariantId: integer("hoodie_variant_id").notNull().references(() => hoodieVariants.id),
+  hoodieVariantId: integer("hoodie_variant_id").references(() => hoodieVariants.id), // Nullable for outside manufacturer
+  customVariantName: text("custom_variant_name"), // For outside manufacturer custom colors
   size: text("size").notNull().$type<Size>(),
   quantity: integer("quantity").notNull(),
   isEmbroidered: boolean("is_embroidered").notNull().default(false),
@@ -130,10 +159,16 @@ export const leads = pgTable("leads", {
   manufacturerType: text("manufacturer_type").notNull().default("in_house").$type<ManufacturerType>(),
   manufacturerName: text("manufacturer_name"),
   manufacturerPricePerPiece: numeric("manufacturer_price_per_piece", { precision: 10, scale: 2 }),
+  updatedAt: timestamp("updated_at", { withTimezone: true }).defaultNow(),
+  lastEditedByUserId: uuid("last_edited_by_user_id").references(() => profiles.id),
 });
 
-export const leadsRelations = relations(leads, ({ many }) => ({
+export const leadsRelations = relations(leads, ({ many, one }) => ({
   leadClosers: many(leadClosers),
+  lastEditedBy: one(profiles, {
+    fields: [leads.lastEditedByUserId],
+    references: [profiles.id],
+  }),
 }));
 
 // Lead Closers (many-to-many) table
@@ -156,13 +191,14 @@ export const leadClosersRelations = relations(leadClosers, ({ one }) => ({
 
 // Insert schemas
 export const insertHoodieVariantSchema = createInsertSchema(hoodieVariants).omit({ id: true });
-export const insertInventorySchema = createInsertSchema(inventory).omit({ id: true });
-export const insertOrderSchema = createInsertSchema(orders).omit({ id: true });
+export const insertInventorySchema = createInsertSchema(inventory).omit({ id: true }).omit({ updatedAt: true }).omit({ lastEditedByUserId: true });
+export const insertOrderSchema = createInsertSchema(orders).omit({ id: true }).omit({ updatedAt: true }).omit({ lastEditedByUserId: true });
 export const insertOrderItemSchema = createInsertSchema(orderItems).omit({ id: true });
 export const insertCloserSchema = createInsertSchema(closers).omit({ id: true });
 export const insertOrderCloserSchema = createInsertSchema(orderClosers).omit({ id: true });
-export const insertLeadSchema = createInsertSchema(leads).omit({ id: true });
+export const insertLeadSchema = createInsertSchema(leads).omit({ id: true }).omit({ updatedAt: true }).omit({ lastEditedByUserId: true });
 export const insertLeadCloserSchema = createInsertSchema(leadClosers).omit({ id: true });
+export const insertProfileSchema = createInsertSchema(profiles);
 
 // Types
 export type HoodieVariant = typeof hoodieVariants.$inferSelect;
@@ -189,18 +225,24 @@ export type InsertLead = z.infer<typeof insertLeadSchema>;
 export type LeadCloser = typeof leadClosers.$inferSelect;
 export type InsertLeadCloser = z.infer<typeof insertLeadCloserSchema>;
 
+export type Profile = typeof profiles.$inferSelect;
+export type InsertProfile = z.infer<typeof insertProfileSchema>;
+
 // Extended types for API responses
 export type InventoryWithVariant = Inventory & {
   hoodieVariant: HoodieVariant;
+  lastEditedBy?: Profile | null;
 };
 
 export type OrderWithDetails = Order & {
-  orderItems: (OrderItem & { hoodieVariant: HoodieVariant })[];
+  orderItems: (OrderItem & { hoodieVariant: HoodieVariant | null })[];
   orderClosers: (OrderCloser & { closer: Closer })[];
+  lastEditedBy?: Profile | null;
 };
 
 export type LeadWithDetails = Lead & {
   leadClosers: (LeadCloser & { closer: Closer })[];
+  lastEditedBy?: Profile | null;
 };
 
 // Form schemas for validation
@@ -215,10 +257,11 @@ export const createOrderFormSchema = z.object({
   manufacturerPricePerPiece: z.string().optional(),
   closerIds: z.array(z.number()).min(1, "At least one closer must be selected"),
   items: z.array(z.object({
-    hoodieVariantId: z.number(),
+    hoodieVariantId: z.number().optional(), // Optional for outside manufacturer
+    customVariantName: z.string().optional(), // For outside manufacturer custom colors
     size: z.enum(SIZES),
     quantity: z.number().min(1, "Quantity must be at least 1"),
-    isEmbroidered: z.boolean(),
+    isEmbroidered: z.boolean().optional(), // Optional now
   })).min(1, "At least one item is required"),
 });
 
@@ -238,3 +281,22 @@ export const createLeadFormSchema = z.object({
 });
 
 export type CreateLeadForm = z.infer<typeof createLeadFormSchema>;
+
+// Auth form schemas
+export const loginFormSchema = z.object({
+  email: z.string().email("Invalid email address"),
+  password: z.string().min(6, "Password must be at least 6 characters"),
+});
+
+export const signupFormSchema = z.object({
+  fullName: z.string().min(2, "Name must be at least 2 characters"),
+  email: z.string().email("Invalid email address"),
+  password: z.string().min(6, "Password must be at least 6 characters"),
+  confirmPassword: z.string(),
+}).refine((data) => data.password === data.confirmPassword, {
+  message: "Passwords don't match",
+  path: ["confirmPassword"],
+});
+
+export type LoginForm = z.infer<typeof loginFormSchema>;
+export type SignupForm = z.infer<typeof signupFormSchema>;

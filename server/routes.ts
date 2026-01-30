@@ -3,13 +3,17 @@ import { createServer, type Server } from "http";
 import { storage } from "./storage";
 import { createOrderFormSchema, createLeadFormSchema, SIZES } from "@shared/schema";
 import { z } from "zod";
+import { requireAuth } from "./auth";
 
 export async function registerRoutes(
   httpServer: Server,
   app: Express
 ): Promise<Server> {
-  // Seed data on startup
-  await storage.seedData();
+  // Seed data on startup (disabled - already seeded via migrations)
+  // await storage.seedData();
+
+  // Apply auth middleware to all API routes
+  app.use("/api", requireAuth);
 
   // Dashboard metrics
   app.get("/api/dashboard", async (req, res) => {
@@ -53,7 +57,7 @@ export async function registerRoutes(
         return res.status(400).json({ message: "Invalid quantity" });
       }
 
-      const updated = await storage.updateInventoryQuantity(id, quantityInStock);
+      const updated = await storage.updateInventoryQuantity(id, quantityInStock, req.user?.id);
       if (!updated) {
         return res.status(404).json({ message: "Inventory item not found" });
       }
@@ -99,50 +103,58 @@ export async function registerRoutes(
 
       const data = parseResult.data;
 
-      // Aggregate items by (variantId, size) to handle duplicate entries
-      const aggregatedItems = new Map<number, Map<string, {
-        hoodieVariantId: number;
-        size: string;
-        quantity: number;
-        isEmbroidered: boolean;
-      }>>();
+      // Only validate stock for in-house orders
+      if (data.manufacturerType === "in_house") {
+        // Aggregate items by (variantId, size) to handle duplicate entries
+        const aggregatedItems = new Map<number, Map<string, {
+          hoodieVariantId: number;
+          size: string;
+          quantity: number;
+        }>>();
 
-      for (const item of data.items) {
-        if (!aggregatedItems.has(item.hoodieVariantId)) {
-          aggregatedItems.set(item.hoodieVariantId, new Map());
-        }
-        const variantMap = aggregatedItems.get(item.hoodieVariantId)!;
-        const existing = variantMap.get(item.size);
-        if (existing) {
-          existing.quantity += item.quantity;
-        } else {
-          variantMap.set(item.size, { ...item });
-        }
-      }
+        for (const item of data.items) {
+          if (!item.hoodieVariantId) continue; // Skip if no variant ID (shouldn't happen for in-house)
 
-      // Validate stock availability against aggregated totals
-      const stockErrors: string[] = [];
-      for (const [variantId, sizeMap] of aggregatedItems) {
-        for (const [size, item] of sizeMap) {
-          const inventoryItem = await storage.getInventoryItem(
-            item.hoodieVariantId,
-            item.size
-          );
-          const available = inventoryItem?.quantityInStock || 0;
-
-          if (item.quantity > available) {
-            const variant = await storage.getHoodieVariant(item.hoodieVariantId);
-            stockErrors.push(
-              `Not enough stock for ${variant?.name || "Unknown"}, size ${item.size}. Available: ${available}, requested: ${item.quantity}`
-            );
+          if (!aggregatedItems.has(item.hoodieVariantId)) {
+            aggregatedItems.set(item.hoodieVariantId, new Map());
+          }
+          const variantMap = aggregatedItems.get(item.hoodieVariantId)!;
+          const existing = variantMap.get(item.size);
+          if (existing) {
+            existing.quantity += item.quantity;
+          } else {
+            variantMap.set(item.size, {
+              hoodieVariantId: item.hoodieVariantId,
+              size: item.size,
+              quantity: item.quantity
+            });
           }
         }
-      }
 
-      if (stockErrors.length > 0) {
-        return res.status(400).json({
-          message: stockErrors.join("; "),
-        });
+        // Validate stock availability against aggregated totals
+        const stockErrors: string[] = [];
+        for (const [variantId, sizeMap] of aggregatedItems) {
+          for (const [size, item] of sizeMap) {
+            const inventoryItem = await storage.getInventoryItem(
+              item.hoodieVariantId,
+              item.size
+            );
+            const available = inventoryItem?.quantityInStock || 0;
+
+            if (item.quantity > available) {
+              const variant = await storage.getHoodieVariant(item.hoodieVariantId);
+              stockErrors.push(
+                `Not enough stock for ${variant?.name || "Unknown"}, size ${item.size}. Available: ${available}, requested: ${item.quantity}`
+              );
+            }
+          }
+        }
+
+        if (stockErrors.length > 0) {
+          return res.status(400).json({
+            message: stockErrors.join("; "),
+          });
+        }
       }
 
       // Create order with transaction
@@ -157,6 +169,7 @@ export async function registerRoutes(
         manufacturerPricePerPiece: data.manufacturerPricePerPiece || null,
         items: data.items,
         closerIds: data.closerIds,
+        userId: req.user?.id,
       });
 
       res.status(201).json(result);
@@ -200,6 +213,7 @@ export async function registerRoutes(
         manufacturerName: data.manufacturerName || null,
         manufacturerPricePerPiece: data.manufacturerPricePerPiece || null,
         closerIds: data.closerIds,
+        userId: req.user?.id,
       });
 
       res.status(201).json(result);
@@ -209,10 +223,33 @@ export async function registerRoutes(
     }
   });
 
+  // Partial update schema for leads
+  const updateLeadSchema = z.object({
+    customerName: z.string().min(1).optional(),
+    contactInfo: z.string().optional().nullable(),
+    estimatedQuantity: z.number().min(1).optional().nullable(),
+    status: z.enum(["talking", "purchase_order", "fulfilling"]).optional(),
+    notes: z.string().optional().nullable(),
+    followUpDate: z.string().optional(),
+    manufacturerType: z.enum(["in_house", "outside"]).optional(),
+    manufacturerName: z.string().optional().nullable(),
+    manufacturerPricePerPiece: z.string().optional().nullable(),
+    closerIds: z.array(z.number()).optional(),
+  });
+
   app.patch("/api/leads/:id", async (req, res) => {
     try {
       const id = parseInt(req.params.id, 10);
-      const data = req.body;
+
+      const parseResult = updateLeadSchema.safeParse(req.body);
+      if (!parseResult.success) {
+        return res.status(400).json({
+          message: "Invalid lead data",
+          errors: parseResult.error.flatten(),
+        });
+      }
+
+      const data = parseResult.data;
 
       const result = await storage.updateLeadWithTransaction(id, {
         customerName: data.customerName,
@@ -225,6 +262,7 @@ export async function registerRoutes(
         manufacturerName: data.manufacturerName,
         manufacturerPricePerPiece: data.manufacturerPricePerPiece,
         closerIds: data.closerIds,
+        userId: req.user?.id,
       });
 
       res.json(result);

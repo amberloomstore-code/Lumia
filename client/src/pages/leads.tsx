@@ -54,6 +54,7 @@ import { Skeleton } from "@/components/ui/skeleton";
 import { useToast } from "@/hooks/use-toast";
 import { apiRequest } from "@/lib/queryClient";
 import { cn } from "@/lib/utils";
+import { AuditInfo } from "@/components/audit-info";
 import {
   createLeadFormSchema,
   type CreateLeadForm,
@@ -68,7 +69,7 @@ import {
 const STATUS_CONFIG = {
   talking: { label: "Talking", color: "bg-blue-100 text-blue-700", icon: MessageSquare },
   purchase_order: { label: "Purchase Order", color: "bg-purple-100 text-purple-700", icon: ShoppingCart },
-  fulfilling: { label: "Fulfilling", color: "bg-orange-100 text-orange-700", icon: Package },
+  fulfilling: { label: "Fulfilling", color: "text-[#160B0A] bg-[#F4E9DF]", icon: Package },
 };
 
 export default function Leads() {
@@ -637,6 +638,14 @@ export default function Leads() {
                             </Badge>
                           ))}
                         </div>
+                      )}
+                      {(lead.updatedAt || lead.lastEditedBy) && (
+                        <AuditInfo
+                          updatedAt={lead.updatedAt}
+                          lastEditedBy={lead.lastEditedBy}
+                          variant="compact"
+                          className="mt-2 pt-2 border-t"
+                        />
                       )}
                     </div>
                     <div className="flex items-center gap-2">

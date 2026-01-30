@@ -7,6 +7,7 @@ import {
   orderClosers,
   leads,
   leadClosers,
+  profiles,
   type HoodieVariant,
   type InsertHoodieVariant,
   type Inventory,
@@ -26,6 +27,7 @@ import {
   type InventoryWithVariant,
   type OrderWithDetails,
   type LeadWithDetails,
+  type Profile,
   SIZES,
   CLOSER_NAMES,
 } from "@shared/schema";
@@ -42,7 +44,7 @@ export interface IStorage {
   getInventory(): Promise<InventoryWithVariant[]>;
   getInventoryItem(variantId: number, size: string): Promise<Inventory | undefined>;
   createInventory(inv: InsertInventory): Promise<Inventory>;
-  updateInventoryQuantity(id: number, quantity: number): Promise<Inventory | undefined>;
+  updateInventoryQuantity(id: number, quantity: number, userId?: string): Promise<InventoryWithVariant | undefined>;
 
   // Orders
   getOrders(): Promise<OrderWithDetails[]>;
@@ -76,6 +78,7 @@ export interface IStorage {
     manufacturerPricePerPiece: string | null;
     items: { hoodieVariantId: number; size: string; quantity: number; isEmbroidered: boolean }[];
     closerIds: number[];
+    userId?: string;
   }): Promise<OrderWithDetails>;
 
   // Lead with Transaction
@@ -90,6 +93,7 @@ export interface IStorage {
     manufacturerName: string | null;
     manufacturerPricePerPiece: string | null;
     closerIds: number[];
+    userId?: string;
   }): Promise<LeadWithDetails>;
 
   updateLeadWithTransaction(id: number, data: {
@@ -103,6 +107,7 @@ export interface IStorage {
     manufacturerName?: string | null;
     manufacturerPricePerPiece?: string | null;
     closerIds?: number[];
+    userId?: string;
   }): Promise<LeadWithDetails>;
 
   // Dashboard
@@ -184,13 +189,31 @@ export class DatabaseStorage implements IStorage {
     return created;
   }
 
-  async updateInventoryQuantity(id: number, quantity: number): Promise<Inventory | undefined> {
+  async updateInventoryQuantity(id: number, quantity: number, userId?: string): Promise<InventoryWithVariant | undefined> {
     const [updated] = await db
       .update(inventory)
-      .set({ quantityInStock: quantity })
+      .set({
+        quantityInStock: quantity,
+        lastEditedByUserId: userId || null,
+      })
       .where(eq(inventory.id, id))
       .returning();
-    return updated;
+
+    if (!updated) return undefined;
+
+    // Fetch the full inventory item with variant and editor info
+    const [result] = await db
+      .select()
+      .from(inventory)
+      .innerJoin(hoodieVariants, eq(inventory.hoodieVariantId, hoodieVariants.id))
+      .leftJoin(profiles, eq(inventory.lastEditedByUserId, profiles.id))
+      .where(eq(inventory.id, id));
+
+    return {
+      ...result.inventory,
+      hoodieVariant: result.hoodie_variants,
+      lastEditedBy: result.profiles || null,
+    };
   }
 
   // Orders
@@ -352,8 +375,9 @@ export class DatabaseStorage implements IStorage {
     manufacturerType: string;
     manufacturerName: string | null;
     manufacturerPricePerPiece: string | null;
-    items: { hoodieVariantId: number; size: string; quantity: number; isEmbroidered: boolean }[];
+    items: { hoodieVariantId?: number; customVariantName?: string; size: string; quantity: number; isEmbroidered?: boolean }[];
     closerIds: number[];
+    userId?: string;
   }): Promise<OrderWithDetails> {
     return await db.transaction(async (tx) => {
       const [order] = await tx.insert(orders).values({
@@ -365,47 +389,52 @@ export class DatabaseStorage implements IStorage {
         manufacturerType: data.manufacturerType as any,
         manufacturerName: data.manufacturerName,
         manufacturerPricePerPiece: data.manufacturerPricePerPiece,
+        lastEditedByUserId: data.userId || null,
       }).returning();
 
-      // Aggregate items by variant+size for inventory updates using nested Map
-      const aggregatedInventory = new Map<number, Map<string, number>>();
-      for (const item of data.items) {
-        if (!aggregatedInventory.has(item.hoodieVariantId)) {
-          aggregatedInventory.set(item.hoodieVariantId, new Map());
+      // Only update inventory for in-house orders
+      if (data.manufacturerType === "in_house") {
+        // Aggregate items by variant+size for inventory updates using nested Map
+        const aggregatedInventory = new Map<number, Map<string, number>>();
+        for (const item of data.items) {
+          if (!item.hoodieVariantId) continue; // Skip if no variant ID
+          if (!aggregatedInventory.has(item.hoodieVariantId)) {
+            aggregatedInventory.set(item.hoodieVariantId, new Map());
+          }
+          const sizeMap = aggregatedInventory.get(item.hoodieVariantId)!;
+          sizeMap.set(item.size, (sizeMap.get(item.size) || 0) + item.quantity);
         }
-        const sizeMap = aggregatedInventory.get(item.hoodieVariantId)!;
-        sizeMap.set(item.size, (sizeMap.get(item.size) || 0) + item.quantity);
+
+        // Update inventory for each aggregated variant+size
+        for (const [variantId, sizeMap] of aggregatedInventory) {
+          for (const [size, totalQuantity] of sizeMap) {
+            const [invItem] = await tx
+              .select()
+              .from(inventory)
+              .where(and(
+                eq(inventory.hoodieVariantId, variantId),
+                eq(inventory.size, size)
+              ));
+
+            if (invItem) {
+              await tx
+                .update(inventory)
+                .set({ quantityInStock: invItem.quantityInStock - totalQuantity })
+                .where(eq(inventory.id, invItem.id));
+            }
+          }
+        }
       }
 
-      // Create order items
+      // Create order items (with variant ID for in-house, custom name for outside)
       for (const item of data.items) {
         await tx.insert(orderItems).values({
           orderId: order.id,
-          hoodieVariantId: item.hoodieVariantId,
+          hoodieVariantId: item.hoodieVariantId || null,
           size: item.size,
           quantity: item.quantity,
-          isEmbroidered: item.isEmbroidered,
+          isEmbroidered: item.isEmbroidered || false,
         });
-      }
-
-      // Update inventory for each aggregated variant+size using nested Map
-      for (const [variantId, sizeMap] of aggregatedInventory) {
-        for (const [size, totalQuantity] of sizeMap) {
-          const [invItem] = await tx
-            .select()
-            .from(inventory)
-            .where(and(
-              eq(inventory.hoodieVariantId, variantId),
-              eq(inventory.size, size)
-            ));
-
-          if (invItem) {
-            await tx
-              .update(inventory)
-              .set({ quantityInStock: invItem.quantityInStock - totalQuantity })
-              .where(eq(inventory.id, invItem.id));
-          }
-        }
       }
 
       // Create order closers
@@ -420,7 +449,7 @@ export class DatabaseStorage implements IStorage {
       const items = await tx
         .select()
         .from(orderItems)
-        .innerJoin(hoodieVariants, eq(orderItems.hoodieVariantId, hoodieVariants.id))
+        .leftJoin(hoodieVariants, eq(orderItems.hoodieVariantId, hoodieVariants.id))
         .where(eq(orderItems.orderId, order.id));
 
       const closerLinks = await tx
@@ -433,7 +462,7 @@ export class DatabaseStorage implements IStorage {
         ...order,
         orderItems: items.map((i) => ({
           ...i.order_items,
-          hoodieVariant: i.hoodie_variants,
+          hoodieVariant: i.hoodie_variants || null,
         })),
         orderClosers: closerLinks.map((c) => ({
           ...c.order_closers,
@@ -455,6 +484,7 @@ export class DatabaseStorage implements IStorage {
     manufacturerName: string | null;
     manufacturerPricePerPiece: string | null;
     closerIds: number[];
+    userId?: string;
   }): Promise<LeadWithDetails> {
     return await db.transaction(async (tx) => {
       const [lead] = await tx.insert(leads).values({
@@ -467,6 +497,7 @@ export class DatabaseStorage implements IStorage {
         manufacturerType: data.manufacturerType as any,
         manufacturerName: data.manufacturerName,
         manufacturerPricePerPiece: data.manufacturerPricePerPiece,
+        lastEditedByUserId: data.userId || null,
       }).returning();
 
       for (const closerId of data.closerIds) {
@@ -503,6 +534,7 @@ export class DatabaseStorage implements IStorage {
     manufacturerName?: string | null;
     manufacturerPricePerPiece?: string | null;
     closerIds?: number[];
+    userId?: string;
   }): Promise<LeadWithDetails> {
     return await db.transaction(async (tx) => {
       const updateData: any = {};
@@ -515,6 +547,7 @@ export class DatabaseStorage implements IStorage {
       if (data.manufacturerType !== undefined) updateData.manufacturerType = data.manufacturerType;
       if (data.manufacturerName !== undefined) updateData.manufacturerName = data.manufacturerName;
       if (data.manufacturerPricePerPiece !== undefined) updateData.manufacturerPricePerPiece = data.manufacturerPricePerPiece;
+      if (data.userId !== undefined) updateData.lastEditedByUserId = data.userId;
 
       const [lead] = await tx.update(leads).set(updateData).where(eq(leads.id, id)).returning();
 
